@@ -3,6 +3,7 @@ package discovery
 import (
 	"maps"
 	"net"
+	"slices"
 	"sync"
 	"time"
 )
@@ -17,6 +18,11 @@ type Servers struct {
 	mx  sync.Mutex
 }
 
+type InterAdrr struct {
+	all []InterfaceAddress
+	mx  sync.Mutex
+}
+
 type Discover struct {
 	tcpAddr       string
 	udpAddr       string
@@ -24,6 +30,7 @@ type Discover struct {
 	localIP       net.IP
 	timeout       time.Duration
 	servers       Servers
+	interAdrr     InterAdrr
 }
 
 func NewDiscover(
@@ -57,4 +64,18 @@ func (d *Discover) clearServers() {
 	d.servers.mx.Lock()
 	defer d.servers.mx.Unlock()
 	clear(d.servers.all)
+}
+
+func (d *Discover) GetInterAdrr() []InterfaceAddress {
+	d.interAdrr.mx.Lock()
+	defer d.interAdrr.mx.Unlock()
+	return slices.Clone(d.interAdrr.all)
+}
+
+func (d *Discover) updateInterAdrr(newAdrr []InterfaceAddress) {
+	d.interAdrr.mx.Lock()
+	defer d.interAdrr.mx.Unlock()
+	clear(d.interAdrr.all)
+	d.interAdrr.all = slices.Clone(newAdrr)
+	return
 }

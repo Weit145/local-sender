@@ -13,10 +13,9 @@ import (
 var ErrRejected = errors.New("connection rejected")
 var ErrDuplicate = errors.New("connection already exists")
 
-// ClientConnect runs until the connection ends. Ready reports handshake completion.
 func (c *Connector) ClientConnect(ctx context.Context, addr string, connection *Connection) (err error) {
 	defer func() { connection.finish(err) }()
-	if !c.addConnect(addr, connection) {
+	if !c.addConnect(connection) {
 		return ErrDuplicate
 	}
 	defer c.removeConnect(addr, connection)

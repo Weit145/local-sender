@@ -14,13 +14,12 @@ type Connection struct {
 	RemoteAddr string
 	Ready      chan error
 	Done       chan struct{}
-	// Err may only be read after Done is closed.
-	Err       error
-	readyOnce sync.Once
-	stopOnce  sync.Once
-	Send      chan []byte
-	Recv      chan []byte
-	Exit      chan struct{}
+	Err        error
+	readyOnce  sync.Once
+	stopOnce   sync.Once
+	Send       chan []byte
+	Recv       chan []byte
+	Exit       chan struct{}
 }
 
 func NewConnection(addr string) *Connection {
@@ -47,7 +46,6 @@ func (c *Connection) finish(err error) {
 	}
 }
 
-// Close signals shutdown; callers must not close Exit directly.
 func (c *Connection) Close() {
 	c.stopOnce.Do(func() { close(c.Exit) })
 }
@@ -73,17 +71,17 @@ func (c *Connector) CheckConnect(addr string) bool {
 	return ok
 }
 
-func (c *Connector) AddConnect(addr string, conn *Connection) {
-	c.addConnect(addr, conn)
+func (c *Connector) AddConnect(conn *Connection) {
+	c.addConnect(conn)
 }
 
-func (c *Connector) addConnect(addr string, conn *Connection) bool {
+func (c *Connector) addConnect(conn *Connection) bool {
 	c.mx.Lock()
 	defer c.mx.Unlock()
-	if _, ok := c.connects[addr]; ok {
+	if _, ok := c.connects[conn.RemoteAddr]; ok {
 		return false
 	}
-	c.connects[addr] = conn
+	c.connects[conn.RemoteAddr] = conn
 	return true
 }
 
@@ -105,7 +103,6 @@ func (c *Connector) DeleteConnect(addr string) {
 	}
 }
 
-// watchConnection closes the socket even when a read or write is blocked.
 func watchConnection(ctx context.Context, conn net.Conn, connection *Connection) func() {
 	done := make(chan struct{})
 	go func() {
@@ -132,8 +129,6 @@ func startReader(ctx context.Context, conn net.Conn, reader *bufio.Reader, conne
 	return done
 }
 
-// exchangeTCP also accepts a reader started while awaiting approval, so a peer
-// disconnecting during approval is noticed without concurrent socket readers.
 func exchangeTCP(ctx context.Context, cancel context.CancelFunc, conn net.Conn, connection *Connection, readDone <-chan error) error {
 	writeDone := make(chan error, 1)
 	go func() { writeDone <- writeTCP(ctx, conn, connection.Send); close(writeDone) }()

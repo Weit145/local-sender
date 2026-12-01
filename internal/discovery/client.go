@@ -5,7 +5,6 @@ import (
 	"net"
 )
 
-// FindServers treats its own search deadline as successful completion.
 func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 	ctx, cancel := context.WithTimeout(parent, d.timeout)
 	defer cancel()
@@ -43,7 +42,14 @@ func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 	}
 }
 
-func (d *Discover) ReadInterfaces() ([]InterfaceAddress, error) { return ReadInterfaces() }
+func (d *Discover) ReadInterfaces() ([]InterfaceAddress, error) {
+	result, err := ReadInterfaces()
+	if err != nil {
+		return nil, err
+	}
+	d.updateInterAdrr(result)
+	return d.GetInterAdrr(), nil
+}
 
 type InterfaceAddress struct {
 	Name    string

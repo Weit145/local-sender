@@ -8,7 +8,7 @@
 
 ## Запуск DeepSeek
 
-Для поручений используй `deepseek-flash` с уровнем рассуждения `low`. Этот выбор задаётся в `~/.dsh/profiles/headless/cordis.patch.yml`, в записи `agent-default-model`: `provider: deepseek-official`, `model: deepseek-flash`, `reasoningEffort: low`. Не повышай уровень и не меняй модель без поручения пользователя; сложные выводы проверяет основной агент.
+Для поручений используй `deepseek-flash` с уровнем рассуждения `high`. Этот выбор задаётся в `~/.dsh/profiles/headless/cordis.patch.yml`, в записи `agent-default-model`: `provider: deepseek-official`, `model: deepseek-flash`, `reasoningEffort: low`. Не повышай уровень и не меняй модель без поручения пользователя; сложные выводы проверяет основной агент.
 
 Отправляй поручения установленному DSH напрямую через `hc exec`:
 

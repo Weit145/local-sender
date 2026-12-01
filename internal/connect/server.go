@@ -11,13 +11,11 @@ import (
 	"time"
 )
 
-// ListenServer reports successful binding through ready, then serves until canceled.
-// It waits for all accepted sessions before returning.
-func (c *Connector) ListenServer(ctx context.Context, incoming chan<- *Connection, ready chan<- error) error {
+func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection, ready chan error) {
 	listener, err := net.Listen("tcp", c.tcpAddr)
-	ready <- err
 	if err != nil {
-		return err
+		ready <- err
+		return
 	}
 	defer listener.Close()
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
@@ -30,12 +28,14 @@ func (c *Connector) ListenServer(ctx context.Context, incoming chan<- *Connectio
 		conn, err := listener.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				ready <- ctx.Err()
+				return
 			}
-			return err
+			ready <- err
+			return
 		}
 		connection := NewConnection(conn.RemoteAddr().String())
-		if !c.addConnect(connection.RemoteAddr, connection) {
+		if !c.addConnect(connection) {
 			conn.Close()
 			continue
 		}
@@ -47,7 +47,8 @@ func (c *Connector) ListenServer(ctx context.Context, incoming chan<- *Connectio
 			conn.Close()
 			c.removeConnect(connection.RemoteAddr, connection)
 			connection.finish(ctx.Err())
-			return ctx.Err()
+			ready <- ctx.Err()
+			return
 		}
 	}
 }

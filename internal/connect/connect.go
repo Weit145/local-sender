@@ -14,12 +14,12 @@ type Connection struct {
 	RemoteAddr string
 	Ready      chan error
 	Done       chan struct{}
-	Err        error
+	Exit       chan struct{}
 	readyOnce  sync.Once
 	stopOnce   sync.Once
 	Send       chan []byte
 	Recv       chan []byte
-	Exit       chan struct{}
+	Err        error
 }
 
 func NewConnection(addr string) *Connection {

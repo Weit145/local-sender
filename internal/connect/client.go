@@ -10,6 +10,7 @@ import (
 	"time"
 )
 
+// TODO в domain
 var ErrRejected = errors.New("connection rejected")
 var ErrDuplicate = errors.New("connection already exists")
 

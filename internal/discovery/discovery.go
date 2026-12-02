@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/Weit145/local-sender/internal/domain"
 )
 
 type ServerInfo struct {
@@ -19,7 +21,7 @@ type Servers struct {
 }
 
 type InterAdrr struct {
-	all []InterfaceAddress
+	all []domain.InterfaceAddress
 	mx  sync.Mutex
 }
 
@@ -66,13 +68,13 @@ func (d *Discover) clearServers() {
 	clear(d.servers.all)
 }
 
-func (d *Discover) GetInterAdrr() []InterfaceAddress {
+func (d *Discover) GetInterAdrr() []domain.InterfaceAddress {
 	d.interAdrr.mx.Lock()
 	defer d.interAdrr.mx.Unlock()
 	return slices.Clone(d.interAdrr.all)
 }
 
-func (d *Discover) updateInterAdrr(newAdrr []InterfaceAddress) {
+func (d *Discover) updateInterAdrr(newAdrr []domain.InterfaceAddress) {
 	d.interAdrr.mx.Lock()
 	defer d.interAdrr.mx.Unlock()
 	clear(d.interAdrr.all)

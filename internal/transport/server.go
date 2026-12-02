@@ -1,4 +1,4 @@
-package connect
+package transport
 
 import (
 	"bufio"
@@ -9,6 +9,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"github.com/Weit145/local-sender/internal/domain"
 )
 
 func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection, ready chan error) {
@@ -42,7 +44,10 @@ func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection,
 		select {
 		case incoming <- connection:
 			wg.Add(1)
-			go func() { defer wg.Done(); c.serverConnect(sessionsCtx, conn, connection) }()
+			go func() {
+				defer wg.Done()
+				c.serverConnect(sessionsCtx, conn, connection)
+			}()
 		case <-ctx.Done():
 			conn.Close()
 			c.removeConnect(connection.RemoteAddr, connection)
@@ -70,21 +75,21 @@ func (c *Connector) serverConnect(ctx context.Context, conn net.Conn, connection
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-connection.Exit:
+	case <-connection.Lifecycle.Exit:
 		return nil
-	case message, ok := <-connection.Send:
+	case message, ok := <-connection.approval.decision:
 		if !ok {
 			return nil
 		}
 		if err := conn.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
 			return err
 		}
-		if string(message) != "ACCEPTED" {
+		if !message {
 			_, err := fmt.Fprintln(conn, "REJECTED")
 			if err != nil {
 				return err
 			}
-			return ErrRejected
+			return domain.ErrRejected
 		}
 		if _, err := fmt.Fprintln(conn, "ACCEPTED"); err != nil {
 			return err
@@ -93,6 +98,6 @@ func (c *Connector) serverConnect(ctx context.Context, conn net.Conn, connection
 			return err
 		}
 	}
-	connection.ready(nil)
+	connection.ready()
 	return exchangeTCP(sessionCtx, cancel, conn, connection, readDone)
 }

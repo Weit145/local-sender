@@ -5,10 +5,10 @@ import (
 )
 
 type Usecase struct {
-	con  port.Connect
+	con  port.Messager
 	disc port.Discover
 }
 
-func NewUsecase(con port.Connect, disc port.Discover) *Usecase {
+func NewUsecase(con port.Messager, disc port.Discover) *Usecase {
 	return &Usecase{con: con, disc: disc}
 }

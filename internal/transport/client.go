@@ -1,23 +1,20 @@
-package connect
+package transport
 
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"strings"
 	"time"
-)
 
-// TODO в domain
-var ErrRejected = errors.New("connection rejected")
-var ErrDuplicate = errors.New("connection already exists")
+	"github.com/Weit145/local-sender/internal/domain"
+)
 
 func (c *Connector) ClientConnect(ctx context.Context, addr string, connection *Connection) (err error) {
 	defer func() { connection.finish(err) }()
 	if !c.addConnect(connection) {
-		return ErrDuplicate
+		return domain.ErrDuplicate
 	}
 	defer c.removeConnect(addr, connection)
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", addr)
@@ -35,10 +32,10 @@ func (c *Connector) ClientConnect(ctx context.Context, addr string, connection *
 	switch strings.TrimSpace(approval) {
 	case "ACCEPTED":
 	case "REJECTED":
-		return ErrRejected
+		return domain.ErrRejected
 	default:
 		return fmt.Errorf("unexpected approval: %q", approval)
 	}
-	connection.ready(nil)
+	connection.ready()
 	return c.connectTCP(ctx, conn, reader, connection)
 }

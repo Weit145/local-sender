@@ -56,6 +56,9 @@ export default function App() {
   );
   const [settings, setSettings] = useState<Settings>(initialState.settings);
   const [disconnectID, setDisconnectID] = useState("");
+  const pendingConnection = useRef("");
+  const connectionStatuses = useRef(new Map<string, string>());
+  const connectionGeneration = useRef(state.generation);
   const [toastTarget, setToastTarget] = useState<Element | null>(null);
   useEffect(() => {
     setToastTarget(document.querySelector("dialog[open] .dialog-inner"));
@@ -132,6 +135,31 @@ export default function App() {
     lastError.current = state.error;
   }, [state.error, notify]);
   useEffect(() => {
+    if (connectionGeneration.current !== state.generation) {
+      connectionGeneration.current = state.generation;
+      connectionStatuses.current.clear();
+      pendingConnection.current = "";
+    }
+    for (const connection of state.connections) {
+      const previous = connectionStatuses.current.get(connection.ID);
+      if (
+        previous &&
+        previous !== "connected" &&
+        connection.Status === "connected"
+      ) {
+        notify("Соединение установлено");
+      }
+      if (
+        connection.ID === pendingConnection.current &&
+        connection.Status === "connected"
+      ) {
+        pendingConnection.current = "";
+        setManual(false);
+      }
+      connectionStatuses.current.set(connection.ID, connection.Status);
+    }
+  }, [state.connections, state.generation, notify]);
+  useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 6500);
     return () => clearTimeout(timer);
@@ -173,9 +201,12 @@ export default function App() {
       `connect:${addr}`,
       () => api.connect(addr),
       (connection) => {
-        setManual(false);
+        pendingConnection.current = connection.ID;
         openChat(connection);
-        notify("Соединение установлено");
+        if (connection.Status === "connected") {
+          pendingConnection.current = "";
+          setManual(false);
+        }
       },
     );
   const onlineText = !ready
@@ -248,6 +279,7 @@ export default function App() {
     if (state.connecting.includes(pending) || busy.has(`connect:${pending}`))
       void run("cancel-manual", () => api.cancelConnect(pending));
     setManual(false);
+    pendingConnection.current = "";
   };
 
   return (

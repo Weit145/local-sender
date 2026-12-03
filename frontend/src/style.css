@@ -130,6 +130,16 @@ button svg {
   gap: 13px;
   padding: 0 18px;
 }
+.list-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.brand-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
 .brand-dot {
   height: 7px;
   width: 7px;

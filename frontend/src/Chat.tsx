@@ -78,7 +78,15 @@ export function ConversationList({
         >
           <Menu size={22} />
         </button>
-        <h1>Local Sender</h1>
+        <h1>
+          <img
+            className="brand-icon"
+            src="/app-icon.svg"
+            alt=""
+            aria-hidden="true"
+          />
+          Local Sender
+        </h1>
         <span className="brand-dot" />
       </header>
       <div className="search-field">

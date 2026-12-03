@@ -10,6 +10,8 @@
     "test:e2e": "npm run build && node ../scripts/prepare-e2e.mjs && playwright test",
     "desktop:build": "npm run build && node ../scripts/build-desktop.mjs",
     "desktop:run": "npm run build && cd .. && go run ./cmd/desktop",
+    "desktop:install": "npm run desktop:build && node ../scripts/install-desktop.mjs",
+    "icons:generate": "node ../scripts/generate-icons.mjs",
     "format": "prettier --write src tests playwright.config.ts vite.config.ts tsconfig.json package.json",
     "format:check": "prettier --check src tests playwright.config.ts vite.config.ts tsconfig.json package.json"
   },

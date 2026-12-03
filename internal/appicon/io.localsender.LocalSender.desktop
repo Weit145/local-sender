@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Local Sender
+Comment=Messages directly between nearby devices
+Comment[ru]=Сообщения напрямую между устройствами в локальной сети
+Exec=local-sender
+TryExec=local-sender
+Icon=io.localsender.LocalSender
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupWMClass=io.localsender.LocalSender

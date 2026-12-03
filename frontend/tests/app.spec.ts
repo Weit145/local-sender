@@ -88,10 +88,22 @@ test("two real instances discover, reject, accept, exchange messages and disconn
     await expect(
       peer.getByText("Новое устройство хочет подключиться"),
     ).toBeVisible();
+    await expect(
+      page.getByRole("textbox", { name: "Сообщение", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      page.getByText("Соединение установлено", { exact: true }),
+    ).toHaveCount(0);
     await peer.getByRole("button", { name: "Отклонить", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText(
       "Собеседник отклонил подключение",
     );
+    await page
+      .getByRole("button", { name: "Новый разговор", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Найти устройства", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Подключиться", exact: true })
       .click();

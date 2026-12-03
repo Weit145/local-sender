@@ -9,12 +9,12 @@ import (
 	"runtime"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/Weit145/local-sender/internal/connect"
 	"github.com/Weit145/local-sender/internal/discovery"
+	"github.com/Weit145/local-sender/internal/messaging"
+	"github.com/Weit145/local-sender/internal/transport"
 	"github.com/Weit145/local-sender/internal/usecase"
 )
 
@@ -106,7 +106,8 @@ func (a *App) start() error {
 	a.mu.Lock()
 	settings := a.settings
 	ctx, cancel := context.WithCancel(a.ctx)
-	service := usecase.NewUsecase(connect.NewConnect(settings.TCPAddress), discovery.NewDiscover(settings.TCPAddress, settings.UDPAddress, settings.BroadcastAddress, time.Duration(settings.SearchTimeout)*time.Second))
+	manager := messaging.NewConnectManager(transport.NewConnect(settings.TCPAddress))
+	service := usecase.NewUsecase(manager, discovery.NewDiscover(settings.TCPAddress, settings.UDPAddress, settings.BroadcastAddress, time.Duration(settings.SearchTimeout)*time.Second), manager.Lifecycle.Done)
 	a.service, a.serviceCancel = service, cancel
 	a.generation++
 	a.messages = make([]Message, 0)
@@ -118,7 +119,11 @@ func (a *App) start() error {
 			select {
 			case <-ctx.Done():
 				return
-			case event := <-service.Events():
+			case event, ok := <-service.Events():
+				if !ok {
+					a.publish()
+					return
+				}
 				a.mu.Lock()
 				if a.service != service {
 					a.mu.Unlock()
@@ -127,7 +132,7 @@ func (a *App) start() error {
 				if event.Type == usecase.EventMessageReceived {
 					a.appendMessage(event.Connection.ID, event.Message, false)
 				}
-				if event.Type == usecase.EventError {
+				if event.Error != "" {
 					a.lastError = event.Error
 				}
 				a.mu.Unlock()
@@ -142,19 +147,23 @@ func (a *App) start() error {
 	return nil
 }
 
-func (a *App) stop() {
+func (a *App) stop() error {
 	a.mu.Lock()
 	service, cancel := a.service, a.serviceCancel
 	for _, op := range a.operations {
 		op.cancel()
 	}
+	clear(a.operations)
 	a.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
 	if service != nil {
-		service.Stop()
+		ctx, stop := context.WithTimeout(context.Background(), 6*time.Second)
+		defer stop()
+		return service.Stop(ctx)
 	}
+	return nil
 }
 
 func (a *App) Close() {
@@ -164,7 +173,11 @@ func (a *App) Close() {
 	a.closed = true
 	a.cancel()
 	a.mu.Unlock()
-	a.stop()
+	if err := a.stop(); err != nil {
+		a.mu.Lock()
+		a.lastError = err.Error()
+		a.mu.Unlock()
+	}
 	a.wg.Wait()
 }
 
@@ -181,13 +194,18 @@ func (a *App) Snapshot() State {
 		result.Devices = a.service.ListDevices()
 		result.Connections = a.service.ListConnections()
 		result.Requests = a.service.ListPendingRequests()
+		if err := a.service.LastError(); err != "" {
+			result.Error = err
+		}
+		for _, c := range result.Connections {
+			if !c.Incoming && c.Status == usecase.StatusConnecting {
+				result.Connecting = append(result.Connecting, c.Address)
+			}
+		}
 	}
 	for key := range a.operations {
 		if key == "search" {
 			result.Searching = true
-		}
-		if addr, ok := strings.CutPrefix(key, "connect:"); ok {
-			result.Connecting = append(result.Connecting, addr)
 		}
 	}
 	sort.Strings(result.Connecting)
@@ -241,8 +259,16 @@ func (a *App) Discover(ip string) error {
 	_, err = service.DiscoverDevices(ctx, ip)
 	return err
 }
-func (a *App) CancelSearch()             { a.cancelOperation("search") }
-func (a *App) CancelConnect(addr string) { a.cancelOperation("connect:" + addr) }
+func (a *App) CancelSearch() { a.cancelOperation("search") }
+func (a *App) CancelConnect(addr string) error {
+	a.cancelOperation("connect:" + addr)
+	service, _, finish, err := a.begin("cancel:" + addr)
+	if err != nil {
+		return err
+	}
+	defer finish()
+	return service.CancelConnect(addr)
+}
 func (a *App) cancelOperation(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -256,6 +282,9 @@ func (a *App) Connect(addr string) (usecase.ConnectionInfo, error) {
 		return usecase.ConnectionInfo{}, err
 	}
 	defer finish()
+	a.mu.Lock()
+	a.lastError = ""
+	a.mu.Unlock()
 	return service.Connect(ctx, addr)
 }
 func (a *App) Accept(id string) error {
@@ -323,7 +352,9 @@ func (a *App) SaveSettings(settings Settings) error {
 	networkChanged := settings.TCPAddress != old.TCPAddress || settings.UDPAddress != old.UDPAddress || settings.BroadcastAddress != old.BroadcastAddress || settings.SearchTimeout != old.SearchTimeout || a.service == nil || !a.service.Running()
 	a.mu.Unlock()
 	if networkChanged {
-		a.stop()
+		if err := a.stop(); err != nil {
+			return err
+		}
 	}
 	a.mu.Lock()
 	a.settings = settings
@@ -337,7 +368,9 @@ func (a *App) SaveSettings(settings Settings) error {
 	}
 	if err != nil {
 		if networkChanged {
-			a.stop()
+			if stopErr := a.stop(); stopErr != nil {
+				err = fmt.Errorf("%w; не удалось остановить сеть: %v", err, stopErr)
+			}
 		}
 		a.mu.Lock()
 		a.settings = old

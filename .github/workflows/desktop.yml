@@ -35,7 +35,7 @@ jobs:
       - name: Check Go races
         if: runner.os != 'Windows'
         run: go test -race ./...
-      - name: Build desktop application
+      - name: Build desktop application and verify platform icons
         run: node scripts/build-desktop.mjs
       - uses: actions/upload-artifact@v4
         with:

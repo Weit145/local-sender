@@ -54,6 +54,31 @@ npm --prefix frontend run desktop:build
 - Windows: `bin/local-sender.exe` (для запуска нужен WebView2).
 - macOS: `bin/Local Sender.app` (с локальной ad-hoc-подписью).
 
+Иконки включены в сборку: Windows EXE содержит ресурсы ICO, macOS bundle —
+ICNS, а Linux-сборка дополнительно содержит ярлык и иконки в `bin/share`.
+Чтобы установить приложение в меню Linux для текущего пользователя:
+
+```sh
+npm --prefix frontend run desktop:install
+```
+
+Команда устанавливает бинарник в `~/.local/bin`, ярлык и иконки — в
+`${XDG_DATA_HOME:-~/.local/share}`. Права администратора не нужны.
+Простой `desktop:run` запускает окно без установки ярлыка; для корректной
+иконки и группировки в панели Wayland используйте установленное приложение.
+
+Исходник знака — `internal/appicon/icon.svg`. После его изменения обновите
+готовые PNG, ICO, ICNS и Windows-ресурсы:
+
+```sh
+npm --prefix frontend run icons:generate
+```
+
+Для генерации нужны установленный Chromium Playwright
+(`cd frontend && npx playwright install chromium`), Go и доступ к зависимостям
+генератора Wails 3.0.0. Обычная сборка использует готовые ресурсы из репозитория.
+Скрипт сборки проверяет наличие иконок в итоговом платформенном артефакте.
+
 Сборку выполняйте на целевой ОС. Workflow `.github/workflows/desktop.yml`
 проверяет код и создаёт артефакты для Linux, Windows и macOS. Публикация
 не настроена. Для публичной дистрибуции macOS потребуется собственная подпись

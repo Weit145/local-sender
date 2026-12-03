@@ -13,5 +13,7 @@ type Messager interface {
 	SendMessage(ctx context.Context, id uuid.UUID, text string) error
 	Accept(ctx context.Context, id uuid.UUID) error
 	Reject(ctx context.Context, id uuid.UUID) error
+	Disconnect(ctx context.Context, id uuid.UUID) error
+	Stop(ctx context.Context) error
 	Events() <-chan domain.Event
 }

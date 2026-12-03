@@ -12,8 +12,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Weit145/local-sender/internal/connect"
 	"github.com/Weit145/local-sender/internal/discovery"
+	"github.com/Weit145/local-sender/internal/messaging"
+	"github.com/Weit145/local-sender/internal/transport"
 	"github.com/Weit145/local-sender/internal/usecase"
 )
 
@@ -25,11 +26,18 @@ func Run() error {
 	flag.Parse()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	service := usecase.NewUsecase(connect.NewConnect(*tcp), discovery.NewDiscover(*tcp, *udp, *broadcast, *timeout))
+	manager := messaging.NewConnectManager(transport.NewConnect(*tcp))
+	service := usecase.NewUsecase(manager, discovery.NewDiscover(*tcp, *udp, *broadcast, *timeout), manager.Lifecycle.Done)
 	if err := service.Start(ctx); err != nil {
 		return err
 	}
-	defer service.Stop()
+	defer func() {
+		stopCtx, stop := context.WithTimeout(context.Background(), 6*time.Second)
+		defer stop()
+		if err := service.Stop(stopCtx); err != nil {
+			fmt.Fprintf(os.Stderr, "stop: %v\n", err)
+		}
+	}()
 	eventsCtx, stopEvents := context.WithCancel(ctx)
 	defer stopEvents()
 	go func() {
@@ -37,12 +45,15 @@ func Run() error {
 			select {
 			case <-eventsCtx.Done():
 				return
-			case event := <-service.Events():
+			case event, ok := <-service.Events():
+				if !ok {
+					return
+				}
 				fmt.Printf("event: %+v\n", event)
 			}
 		}
 	}()
-	fmt.Println("Commands: interfaces, discover <local-ip>, devices, connections, pending, connect <host:port>, accept <id>, reject <id>, disconnect <id>, send <id> <text>, quit")
+	fmt.Println("Commands: interfaces, discover <local-ip>, devices, connections, pending, connect <host:port>, cancel <host:port>, accept <id>, reject <id>, disconnect <id>, send <id> <text>, quit")
 	lines := make(chan string)
 	scanErrors := make(chan error, 1)
 	go func() {
@@ -86,7 +97,13 @@ func Run() error {
 			case fields[0] == "discover" && len(fields) == 2:
 				_, err = service.DiscoverDevices(ctx, fields[1])
 			case fields[0] == "connect" && len(fields) == 2:
-				_, err = service.Connect(ctx, fields[1])
+				var connection usecase.ConnectionInfo
+				connection, err = service.Connect(ctx, fields[1])
+				if err == nil {
+					fmt.Printf("connection: %+v\n", connection)
+				}
+			case fields[0] == "cancel" && len(fields) == 2:
+				err = service.CancelConnect(fields[1])
 			case fields[0] == "accept" && len(fields) == 2:
 				err = service.AcceptConnection(fields[1])
 			case fields[0] == "reject" && len(fields) == 2:

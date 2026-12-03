@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Local Sender — сеть и ключ</title>
+  <g stroke="#050505" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 197V64H199L58 197" fill="none" stroke-width="22"/>
+    <path d="M58 197V64H199L58 197" fill="none" stroke="#bbebfb" stroke-width="10"/>
+    <g fill="#bbebfb" stroke-width="9">
+      <circle cx="58" cy="64" r="28"/>
+      <circle cx="199" cy="64" r="28"/>
+      <circle cx="58" cy="197" r="28"/>
+    </g>
+    <g transform="translate(139 123) rotate(-38)">
+      <path d="M-14 37A40 40 0 1 1 14 37V71H31V90H14V112H-14Z" fill="#fcee31" stroke-width="9"/>
+      <circle r="14" fill="#050505" stroke="none"/>
+    </g>
+  </g>
+</svg>

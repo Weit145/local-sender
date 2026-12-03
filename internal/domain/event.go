@@ -11,6 +11,7 @@ const (
 	EventMessageReceived     EventType = "message_received"
 	EventConnectionClosed    EventType = "connection_closed"
 	EventServerError         EventType = "server_error"
+	EventConnectReady        EventType = "ready connect"
 )
 
 type Event struct {
@@ -67,6 +68,17 @@ func NewEventConnectionRequested(
 ) Event {
 	return Event{
 		types:   EventConnectionRequested,
+		id:      id,
+		address: address,
+	}
+}
+
+func NewEventEventConnectReady(
+	id uuid.UUID,
+	address string,
+) Event {
+	return Event{
+		types:   EventConnectReady,
 		id:      id,
 		address: address,
 	}

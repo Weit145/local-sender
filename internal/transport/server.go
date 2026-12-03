@@ -13,10 +13,10 @@ import (
 	"github.com/Weit145/local-sender/internal/domain"
 )
 
-func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection, ready chan error) {
+func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection, errCh chan error, ready chan struct{}) {
 	listener, err := net.Listen("tcp", c.tcpAddr)
 	if err != nil {
-		ready <- err
+		errCh <- err
 		return
 	}
 	defer listener.Close()
@@ -26,14 +26,15 @@ func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection,
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	defer cancel()
+	close(ready)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
-				ready <- ctx.Err()
+				errCh <- ctx.Err()
 				return
 			}
-			ready <- err
+			errCh <- err
 			return
 		}
 		connection := NewConnection(conn.RemoteAddr().String())
@@ -52,7 +53,7 @@ func (c *Connector) ListenServer(ctx context.Context, incoming chan *Connection,
 			conn.Close()
 			c.removeConnect(connection.RemoteAddr, connection)
 			connection.finish(ctx.Err())
-			ready <- ctx.Err()
+			errCh <- ctx.Err()
 			return
 		}
 	}
@@ -66,7 +67,11 @@ func (c *Connector) serverConnect(ctx context.Context, conn net.Conn, connection
 	defer stop()
 	sessionCtx, cancel := context.WithCancel(ctx)
 	readDone := startReader(sessionCtx, conn, bufio.NewReader(conn), connection)
-	defer func() { cancel(); conn.Close(); <-readDone }()
+	defer func() {
+		cancel()
+		conn.Close()
+		<-readDone
+	}()
 	select {
 	case err := <-readDone:
 		if errors.Is(err, io.EOF) {

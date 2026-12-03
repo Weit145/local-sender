@@ -9,7 +9,7 @@ import (
 
 type Messager interface {
 	Connect(ctx context.Context, addr string) uuid.UUID
-	StartServer(ctx context.Context)
+	StartServer(ctx context.Context) error
 	SendMessage(ctx context.Context, id uuid.UUID, text string) error
 	Accept(ctx context.Context, id uuid.UUID) error
 	Reject(ctx context.Context, id uuid.UUID) error

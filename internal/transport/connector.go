@@ -8,37 +8,40 @@ import (
 	"io"
 	"net"
 	"sync"
+	"uuid"
 )
 
 type Connector struct {
 	tcpAddr  string
+	uniqueID uuid.UUID
 	mx       sync.Mutex
-	connects map[string]*Connection
+	connects map[uuid.UUID]*Connection
 }
 
-func NewConnect(tcpAddr string) *Connector {
+func NewConnect(tcpAddr string, uniqueID uuid.UUID) *Connector {
 	return &Connector{
 		tcpAddr:  tcpAddr,
+		uniqueID: uniqueID,
 		mx:       sync.Mutex{},
-		connects: make(map[string]*Connection),
+		connects: make(map[uuid.UUID]*Connection),
 	}
 }
 
 func (c *Connector) addConnect(conn *Connection) bool {
 	c.mx.Lock()
 	defer c.mx.Unlock()
-	if _, ok := c.connects[conn.RemoteAddr]; ok {
+	if _, ok := c.connects[conn.Device.Id()]; ok {
 		return false
 	}
-	c.connects[conn.RemoteAddr] = conn
+	c.connects[conn.Device.Id()] = conn
 	return true
 }
 
-func (c *Connector) removeConnect(addr string, conn *Connection) {
+func (c *Connector) removeConnect(conn *Connection) {
 	c.mx.Lock()
 	defer c.mx.Unlock()
-	if c.connects[addr] == conn {
-		delete(c.connects, addr)
+	if c.connects[conn.Device.Id()] == conn {
+		delete(c.connects, conn.Device.Id())
 	}
 }
 

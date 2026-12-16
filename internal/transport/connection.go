@@ -41,16 +41,16 @@ type Transport struct {
 }
 
 type Connection struct {
-	RemoteAddr string
-	Lifecycle  Lifecycle
-	Transport  Transport
-	approval   Approval
-	Err        error
+	Device    domain.Device
+	Lifecycle Lifecycle
+	Transport Transport
+	approval  Approval
+	Err       error
 }
 
-func NewConnection(addr string) *Connection {
+func NewConnection(device domain.Device) *Connection {
 	return &Connection{
-		RemoteAddr: addr,
+		Device: device,
 		Lifecycle: Lifecycle{
 			Exit:  make(chan struct{}),
 			Ready: make(chan struct{}),

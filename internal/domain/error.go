@@ -13,4 +13,6 @@ var (
 	ErrServerError          = errors.New("error server")
 	ErrManagerStopped       = errors.New("manager stopped")
 	ErrServerAlreadyStarted = errors.New("server already started")
+	ErrValidation           = errors.New("validation failed")
+	ErrDatabase             = errors.New("database error")
 )

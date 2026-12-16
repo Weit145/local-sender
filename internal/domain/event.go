@@ -1,9 +1,5 @@
 package domain
 
-import (
-	"uuid"
-)
-
 type EventType string
 
 const (
@@ -15,41 +11,36 @@ const (
 )
 
 type Event struct {
-	types   EventType
-	id      uuid.UUID
-	address string
-	text    string
-	err     error
+	types  EventType
+	device Device
+	text   string
+	err    error
 }
 
 func (e *Event) Type() EventType { return e.types }
-func (e *Event) Id() uuid.UUID   { return e.id }
-func (e *Event) Address() string { return e.address }
+func (e *Event) Device() Device  { return e.device }
 func (e *Event) Text() string    { return e.text }
 func (e *Event) Err() error      { return e.err }
 
 func NewEventMessageReceived(
-	id uuid.UUID,
-	address, text string,
+	device Device,
+	text string,
 ) Event {
 	return Event{
-		types:   EventMessageReceived,
-		id:      id,
-		address: address,
-		text:    text,
+		types:  EventMessageReceived,
+		device: device,
+		text:   text,
 	}
 }
 
 func NewEventConnectionClosed(
-	id uuid.UUID,
-	address string,
+	device Device,
 	err error,
 ) Event {
 	return Event{
-		types:   EventConnectionClosed,
-		id:      id,
-		address: address,
-		err:     err,
+		types:  EventConnectionClosed,
+		device: device,
+		err:    err,
 	}
 }
 
@@ -63,23 +54,19 @@ func NewEventServerError(
 }
 
 func NewEventConnectionRequested(
-	id uuid.UUID,
-	address string,
+	device Device,
 ) Event {
 	return Event{
-		types:   EventConnectionRequested,
-		id:      id,
-		address: address,
+		types:  EventConnectionRequested,
+		device: device,
 	}
 }
 
 func NewEventEventConnectReady(
-	id uuid.UUID,
-	address string,
+	device Device,
 ) Event {
 	return Event{
-		types:   EventConnectReady,
-		id:      id,
-		address: address,
+		types:  EventConnectReady,
+		device: device,
 	}
 }

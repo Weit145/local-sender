@@ -20,7 +20,7 @@ type Lifecycle struct {
 	Done chan struct{}
 
 	stopOnce      sync.Once
-	serverStarted bool // Protected by ConnectManager.mx.
+	serverStarted bool
 }
 
 func (l *Lifecycle) Stop() {
@@ -56,19 +56,19 @@ func (m *ConnectManager) closeStop() {
 
 func (m *ConnectManager) Events() <-chan domain.Event { return m.out }
 
-func (m *ConnectManager) publish(ctx context.Context, event domain.Event) bool {
+func (m *ConnectManager) publish(ctx context.Context, event domain.Event) error {
 	if ctx.Err() != nil {
-		return false
+		return domain.ErrServerError
 	}
 	select {
 	case m.out <- event:
-		return true
+		return nil
 	case <-ctx.Done():
-		return false
+		return domain.ErrServerError
 	case <-m.Lifecycle.Done:
-		return false
+		return domain.ErrServerError
 	case <-m.Lifecycle.Exit:
-		return false
+		return domain.ErrServerError
 	}
 }
 
@@ -80,7 +80,7 @@ func (m *ConnectManager) deleteConnect(id uuid.UUID) {
 		return
 	}
 	delete(m.connects, id)
-	delete(m.addrs, conect.RemoteAddr)
+	delete(m.addrs, conect.Device.Address())
 }
 
 func (m *ConnectManager) getConnect(id uuid.UUID) *transport.Connection {
@@ -91,20 +91,19 @@ func (m *ConnectManager) getConnect(id uuid.UUID) *transport.Connection {
 
 func (m *ConnectManager) addConnect(
 	conect *transport.Connection,
-) (uuid.UUID, bool) {
+) error {
 	m.mx.Lock()
 	defer m.mx.Unlock()
 	select {
 	case <-m.Lifecycle.Exit:
-		return uuid.Nil(), false
+		return domain.ErrManagerStopped
 	default:
-		if id, ok := m.addrs[conect.RemoteAddr]; ok {
-			return id, false
+		if _, ok := m.addrs[conect.Device.Address()]; ok {
+			return domain.ErrDuplicate
 		}
-		id := uuid.New()
-		m.addrs[conect.RemoteAddr] = id
-		m.connects[id] = conect
-		return id, true
+		m.addrs[conect.Device.Address()] = conect.Device.Id()
+		m.connects[conect.Device.Id()] = conect
+		return nil
 	}
 }
 
@@ -133,8 +132,8 @@ func (m *ConnectManager) watchConnect(
 		case err = <-clientResult:
 		case <-ready:
 			ready = nil
-			event := domain.NewEventEventConnectReady(id, conect.RemoteAddr)
-			if !m.publish(ctx, event) {
+			event := domain.NewEventEventConnectReady(conect.Device)
+			if err := m.publish(ctx, event); err != nil {
 				conect.Close()
 				return
 			}
@@ -146,17 +145,15 @@ func (m *ConnectManager) watchConnect(
 				recv = nil
 				continue
 			}
-			event := domain.NewEventMessageReceived(
-				id, conect.RemoteAddr, string(msg),
-			)
-			if !m.publish(ctx, event) {
+			event := domain.NewEventMessageReceived(conect.Device, string(msg))
+			if err := m.publish(ctx, event); err != nil {
 				conect.Close()
 				return
 			}
 			continue
 		}
 		m.deleteConnect(id)
-		event := domain.NewEventConnectionClosed(id, conect.RemoteAddr, err)
+		event := domain.NewEventConnectionClosed(conect.Device, err)
 		m.publish(ctx, event)
 		return
 	}
@@ -221,18 +218,17 @@ func (m *ConnectManager) readServerConnect(
 			if !ok {
 				return
 			}
-			id, added := m.addConnect(conect)
-			if !added {
+			if err := m.addConnect(conect); err != nil {
 				conect.Close()
 				continue
 			}
-			event := domain.NewEventConnectionRequested(id, conect.RemoteAddr)
-			if !m.publish(ctx, event) {
+			event := domain.NewEventConnectionRequested(conect.Device)
+			if err := m.publish(ctx, event); err != nil {
 				conect.Close()
-				m.deleteConnect(id)
+				m.deleteConnect(conect.Device.Id())
 				return
 			}
-			go m.watchConnect(ctx, id, nil)
+			go m.watchConnect(ctx, conect.Device.Id(), nil)
 		}
 	}
 }

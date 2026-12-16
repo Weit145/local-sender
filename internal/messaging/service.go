@@ -3,24 +3,22 @@ package messaging
 import (
 	"context"
 	"errors"
-	"uuid"
 
 	"github.com/Weit145/local-sender/internal/domain"
 	"github.com/Weit145/local-sender/internal/transport"
 )
 
-func (m *ConnectManager) Connect(ctx context.Context, addr string) uuid.UUID {
-	conect := transport.NewConnection(addr)
-	id, added := m.addConnect(conect)
-	if !added {
-		return id
+func (m *ConnectManager) Connect(ctx context.Context, device domain.Device) error {
+	conect := transport.NewConnection(device)
+	if err := m.addConnect(conect); err != nil {
+		return err
 	}
 	result := make(chan error, 1)
 	go func() {
-		result <- m.con.ClientConnect(ctx, addr, conect)
+		result <- m.con.ClientConnect(ctx, device.Address(), conect)
 	}()
-	go m.watchConnect(ctx, id, result)
-	return id
+	go m.watchConnect(ctx, conect.Device.Id(), result)
+	return nil
 }
 
 func (m *ConnectManager) StartServer(ctx context.Context) error {
@@ -65,8 +63,8 @@ func (m *ConnectManager) StartServer(ctx context.Context) error {
 	return nil
 }
 
-func (m *ConnectManager) SendMessage(ctx context.Context, id uuid.UUID, text string) error {
-	conect := m.getConnect(id)
+func (m *ConnectManager) SendMessage(ctx context.Context, device domain.Device, text string) error {
+	conect := m.getConnect(device.Id())
 	if conect == nil {
 		return domain.ErrNotFound
 	}
@@ -86,8 +84,8 @@ func (m *ConnectManager) SendMessage(ctx context.Context, id uuid.UUID, text str
 	}
 }
 
-func (m *ConnectManager) Accept(ctx context.Context, id uuid.UUID) error {
-	conect := m.getConnect(id)
+func (m *ConnectManager) Accept(ctx context.Context, device domain.Device) error {
+	conect := m.getConnect(device.Id())
 	if conect == nil {
 		return domain.ErrNotFound
 	}
@@ -101,8 +99,8 @@ func (m *ConnectManager) Accept(ctx context.Context, id uuid.UUID) error {
 	}
 }
 
-func (m *ConnectManager) Reject(ctx context.Context, id uuid.UUID) error {
-	conect := m.getConnect(id)
+func (m *ConnectManager) Reject(ctx context.Context, device domain.Device) error {
+	conect := m.getConnect(device.Id())
 	if conect == nil {
 		return domain.ErrNotFound
 	}
@@ -116,8 +114,8 @@ func (m *ConnectManager) Reject(ctx context.Context, id uuid.UUID) error {
 	}
 }
 
-func (m *ConnectManager) Disconnect(ctx context.Context, id uuid.UUID) error {
-	conect := m.getConnect(id)
+func (m *ConnectManager) Disconnect(ctx context.Context, device domain.Device) error {
+	conect := m.getConnect(device.Id())
 	if conect == nil {
 		return domain.ErrNotFound
 	}

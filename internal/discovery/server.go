@@ -30,9 +30,11 @@ func (d *Discover) FindClient(ctx context.Context, ready chan<- error) error {
 			return err
 		}
 		if string(buf[:n]) == "DISCOVER_SERVERS" {
-			if _, err := conn.WriteToUDP([]byte(fmt.Sprintf("MY_TCP_PORT:%s", d.tcpAddr)), remote); err != nil {
+			response := fmt.Sprintf("MY_TCP_PORT:%s:%s", d.uniqueID.String(), d.tcpAddr)
+			if _, err := conn.WriteToUDP([]byte(response), remote); err != nil {
 				return err
 			}
 		}
+
 	}
 }

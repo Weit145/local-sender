@@ -3,6 +3,8 @@ package discovery
 import (
 	"context"
 	"net"
+	"strings"
+	"uuid"
 )
 
 func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
@@ -28,7 +30,7 @@ func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 	}
 	buf := make([]byte, 1024)
 	for {
-		n, remote, err := conn.ReadFromUDP(buf)
+		n, _, err := conn.ReadFromUDP(buf)
 		if ctx.Err() != nil {
 			if parent.Err() != nil {
 				return parent.Err()
@@ -38,6 +40,14 @@ func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 		if err != nil {
 			return err
 		}
-		d.AddServer(remote.IP.String(), string(buf[:n]))
+		parts := strings.SplitN(string(buf[:n]), ":", 3)
+		if len(parts) != 3 || parts[0] != "MY_TCP_PORT" {
+			continue
+		}
+		id, err := uuid.Parse(parts[1])
+		if err != nil {
+			return err
+		}
+		d.AddServer(id, parts[2])
 	}
 }

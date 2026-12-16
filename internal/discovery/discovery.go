@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/Weit145/local-sender/internal/domain"
 )
@@ -16,7 +17,7 @@ type ServerInfo struct {
 }
 
 type Servers struct {
-	all map[string]string
+	all map[uuid.UUID]string
 	mx  sync.Mutex
 }
 
@@ -29,6 +30,7 @@ type Discover struct {
 	tcpAddr       string
 	udpAddr       string
 	broadcastAddr string
+	uniqueID      uuid.UUID
 	localIP       net.IP
 	timeout       time.Duration
 	servers       Servers
@@ -39,6 +41,7 @@ func NewDiscover(
 	tcpAddr,
 	udpAddr,
 	broadcastAddr string,
+	uniqueID uuid.UUID,
 	timeout time.Duration,
 ) *Discover {
 	return &Discover{
@@ -46,20 +49,24 @@ func NewDiscover(
 		udpAddr:       udpAddr,
 		broadcastAddr: broadcastAddr,
 		timeout:       timeout,
-		servers:       Servers{all: make(map[string]string)},
+		uniqueID:      uniqueID,
+		servers:       Servers{all: make(map[uuid.UUID]string)},
 	}
 }
 
-func (d *Discover) GetServers() map[string]string {
+func (d *Discover) GetServers() map[uuid.UUID]string {
 	d.servers.mx.Lock()
 	defer d.servers.mx.Unlock()
 	return maps.Clone(d.servers.all)
 }
 
-func (d *Discover) AddServer(ip, data string) {
+func (d *Discover) AddServer(id uuid.UUID, tcpAddr string) {
 	d.servers.mx.Lock()
 	defer d.servers.mx.Unlock()
-	d.servers.all[ip] = string(data)
+	if _, ok := d.servers.all[id]; ok {
+		return
+	}
+	d.servers.all[id] = tcpAddr
 }
 
 func (d *Discover) clearServers() {

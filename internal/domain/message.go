@@ -13,6 +13,12 @@ type Message struct {
 	createAt time.Time
 }
 
+func (m Message) Id() uuid.UUID       { return m.id }
+func (m Message) Device() Device      { return m.device }
+func (m Message) Outgoing() bool      { return m.outgoing }
+func (m Message) Text() string        { return m.msg }
+func (m Message) CreateAt() time.Time { return m.createAt }
+
 func NewMessage(device Device, msg string, outgoing bool) Message {
 	return Message{
 		id:       uuid.New(),

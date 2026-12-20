@@ -6,7 +6,7 @@ export default defineConfig({
   timeout: 30000,
   use: {
     baseURL: "http://127.0.0.1:19450",
-    viewport: { width: 1240, height: 820 },
+    viewport: { width: 560, height: 640 },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

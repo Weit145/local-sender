@@ -1,15 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <title>Local Sender</title>
   <defs>
-    <linearGradient id="bubble" gradientUnits="userSpaceOnUse" x1="36" y1="20" x2="220" y2="238">
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="20" y1="12" x2="236" y2="244">
       <stop offset="0" stop-color="#53d58c"/>
       <stop offset="1" stop-color="#158a52"/>
     </linearGradient>
   </defs>
-  <rect x="20" y="20" width="216" height="188" rx="58" fill="url(#bubble)"/>
-  <path d="M54 190V230A8 8 0 0 0 66 237L116 206V190Z" fill="url(#bubble)"/>
-  <g fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M84 70V146H126"/>
-    <path d="M176 80C169 67 150 64 139 73C127 84 131 99 149 108C168 117 180 129 172 144C164 158 143 159 130 145"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <g transform="translate(53 56) scale(6)" fill="#ffffff">
+    <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/>
   </g>
 </svg>

@@ -1,16 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <title>Local Sender — сеть и ключ</title>
-  <g stroke="#050505" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M58 197V64H199L58 197" fill="none" stroke-width="22"/>
-    <path d="M58 197V64H199L58 197" fill="none" stroke="#bbebfb" stroke-width="10"/>
-    <g fill="#bbebfb" stroke-width="9">
-      <circle cx="58" cy="64" r="28"/>
-      <circle cx="199" cy="64" r="28"/>
-      <circle cx="58" cy="197" r="28"/>
-    </g>
-    <g transform="translate(139 123) rotate(-38)">
-      <path d="M-14 37A40 40 0 1 1 14 37V71H31V90H14V112H-14Z" fill="#fcee31" stroke-width="9"/>
-      <circle r="14" fill="#050505" stroke="none"/>
-    </g>
+  <title>Local Sender</title>
+  <defs>
+    <linearGradient id="bubble" gradientUnits="userSpaceOnUse" x1="36" y1="20" x2="220" y2="238">
+      <stop offset="0" stop-color="#53d58c"/>
+      <stop offset="1" stop-color="#158a52"/>
+    </linearGradient>
+  </defs>
+  <rect x="20" y="20" width="216" height="188" rx="58" fill="url(#bubble)"/>
+  <path d="M54 190V230A8 8 0 0 0 66 237L116 206V190Z" fill="url(#bubble)"/>
+  <g fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M84 70V146H126"/>
+    <path d="M176 80C169 67 150 64 139 73C127 84 131 99 149 108C168 117 180 129 172 144C164 158 143 159 130 145"/>
   </g>
 </svg>

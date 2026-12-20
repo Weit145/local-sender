@@ -2,91 +2,74 @@ package usecase
 
 import (
 	"context"
-	"sync"
-	"time"
-	"uuid"
 
+	"github.com/Weit145/local-sender/internal/domain"
 	"github.com/Weit145/local-sender/internal/usecase/port"
 )
 
-type session struct {
-	info    ConnectionInfo
-	cancel  context.CancelFunc
-	ready   chan struct{}
-	decided bool
-}
-
 type Usecase struct {
-	mu             sync.Mutex
-	con            port.Messager
-	disc           port.Discover
-	serverDone     <-chan struct{}
-	ctx            context.Context
-	cancel         context.CancelFunc
-	started        bool
-	running        bool
-	stopping       bool
-	lastError      string
-	startDone      chan struct{}
-	stopDone       chan struct{}
-	publishDone    chan struct{}
-	stopErr        error
-	wg             sync.WaitGroup
-	out            chan Event
-	sessions       map[uuid.UUID]*session
-	devices        []Device
-	searching      bool
-	connectTimeout time.Duration
+	con  port.Messager
+	disc port.Discover
+	repo port.Repository
+	out  chan domain.Event
 }
 
-func NewUsecase(con port.Messager, disc port.Discover, serverDone <-chan struct{}) *Usecase {
-	return &Usecase{
-		con: con, disc: disc, serverDone: serverDone,
-		startDone: make(chan struct{}), stopDone: make(chan struct{}),
-		publishDone: make(chan struct{}), out: make(chan Event, 128),
-		sessions: make(map[uuid.UUID]*session), devices: make([]Device, 0),
-		connectTimeout: 60 * time.Second,
-	}
+func NewUsecase(con port.Messager, disc port.Discover, repo port.Repository) *Usecase {
+	return &Usecase{con: con, disc: disc, repo: repo, out: make(chan domain.Event, 128)}
 }
 
-func (u *Usecase) Events() <-chan Event { return u.out }
+func (u *Usecase) Events() <-chan domain.Event { return u.out }
 
-func (u *Usecase) Running() bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.running
-}
-
-func (u *Usecase) LastError() string {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.lastError
-}
-
-func (u *Usecase) publish(event Event) {
-	select {
-	case <-u.publishDone:
-		return
-	default:
-	}
-	select {
-	case u.out <- event:
-	case <-u.publishDone:
-	}
-}
-
-// Every operation that can publish is counted before shutdown can wait for it.
-func (u *Usecase) begin(ctx context.Context) (context.Context, func(), error) {
+func (u *Usecase) Start(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
-		return nil, nil, err
+		return err
 	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if !u.running || u.stopping {
-		return nil, nil, ErrNotRunning
+	if err := u.con.StartServer(ctx); err != nil {
+		return err
 	}
-	u.wg.Add(1)
-	opCtx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(u.ctx, cancel)
-	return opCtx, func() { stop(); cancel(); u.wg.Done() }, nil
+	ready := make(chan error, 1)
+	go u.disc.FindClient(ctx, ready)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-ready:
+		if err != nil {
+			return err
+		}
+	}
+	go u.pumpEvents(ctx)
+	return nil
+}
+
+func (u *Usecase) Stop(ctx context.Context) error {
+	return u.con.Stop(ctx)
+}
+
+func (u *Usecase) pumpEvents(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event, ok := <-u.con.Events():
+			if !ok {
+				return
+			}
+			if event.Type() == domain.EventMessageReceived {
+				device := event.Device()
+				if err := u.ensureDevice(ctx, device); err != nil {
+					event = domain.NewEventMessageReceivedErr(device, event.Text(), err)
+				} else {
+					msg := domain.NewMessage(device, event.Text(), false)
+					if err := u.repo.CreateMessage(ctx, msg); err != nil {
+						event = domain.NewEventMessageReceivedErr(device, event.Text(), err)
+					}
+				}
+			}
+			select {
+			case u.out <- event:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
 }

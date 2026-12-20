@@ -10,16 +10,12 @@ import {
   Check,
   CircleHelp,
   Loader2,
-  MessageCircle,
   Monitor,
-  Network,
   Plus,
-  Search,
-  SlidersHorizontal,
-  Wifi,
+  Settings as SettingsIcon,
   X,
 } from "lucide-react";
-import { ConversationList, ChatPanel } from "./Chat";
+import { ConnectionList, ChatPanel } from "./Chat";
 import { useChatSession } from "./useChatSession";
 import { api } from "./api";
 import {
@@ -31,7 +27,6 @@ import {
   type State,
 } from "./types";
 
-type Page = "devices" | "messages" | "settings";
 const platformNames: Record<string, string> = {
   linux: "Linux",
   darwin: "macOS",
@@ -40,15 +35,12 @@ const platformNames: Record<string, string> = {
 export default function App() {
   const [state, setState] = useState<State>(initialState);
   const [ready, setReady] = useState(false);
-  const [page, setPage] = useState<Page>("messages");
   const [localIP, setLocalIP] = useState("");
-  const [filter, setFilter] = useState("");
   const chat = useChatSession(state.generation);
   const { selectedID, setSelectedID } = chat;
-  const [menu, setMenu] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [address, setAddress] = useState("");
   const [manual, setManual] = useState(false);
-  const [help, setHelp] = useState(false);
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(
@@ -62,7 +54,7 @@ export default function App() {
   const [toastTarget, setToastTarget] = useState<Element | null>(null);
   useEffect(() => {
     setToastTarget(document.querySelector("dialog[open] .dialog-inner"));
-  }, [page, manual, help, menu, disconnectID]);
+  }, [settingsOpen, manual, disconnectID]);
   const lastError = useRef("");
   const generation = useRef(0);
   const notify = useCallback((text: string, error = false) => {
@@ -190,11 +182,14 @@ export default function App() {
   const selected = state.connections.find((item) => item.ID === selectedID);
   const openChat = (connection: Connection) => {
     setSelectedID(connection.ID);
-    setPage("messages");
   };
   const discover = () => {
     setSearched(true);
     void run("search", () => api.discover(localIP));
+  };
+  const cancelDiscover = () => {
+    setSearched(false);
+    void run("cancel-search", api.cancelSearch);
   };
   const connect = (addr: string) =>
     void run(
@@ -209,12 +204,6 @@ export default function App() {
         }
       },
     );
-  const onlineText = !ready
-    ? "Запускаемся…"
-    : state.running
-      ? "Готово к подключению"
-      : "Сеть недоступна";
-  const localName = state.hostname || "Это устройство";
   const networkChanged =
     settings.tcpAddress !== state.settings.tcpAddress ||
     settings.udpAddress !== state.settings.udpAddress ||
@@ -228,20 +217,22 @@ export default function App() {
     const connecting =
       state.connecting.includes(device.Address) ||
       busy.has(`connect:${device.Address}`);
+    let tone = 0;
+    for (const char of device.Address)
+      tone = (tone * 31 + char.charCodeAt(0)) >>> 0;
     return (
       <article className="device-card" key={device.Address}>
-        <div className="device-top">
-          <span className="device-icon">
-            <Monitor size={27} strokeWidth={1.6} />
-          </span>
+        <span className={`device-icon tone-${tone % 6}`}>
+          <Monitor size={21} />
+        </span>
+        <div className="device-info">
+          <h3>{device.IP}</h3>
+          <p className="mono">{device.Address}</p>
           <span className="device-tag">
             <span className="status-dot" />В сети
           </span>
         </div>
-        <h3>{device.IP}</h3>
-        <p className="mono">{device.Address}</p>
         <div className="device-card-footer">
-          <span>Устройство в вашей сети</span>
           {connection ? (
             <button
               className="text-button"
@@ -279,189 +270,143 @@ export default function App() {
     if (state.connecting.includes(pending) || busy.has(`connect:${pending}`))
       void run("cancel-manual", () => api.cancelConnect(pending));
     setManual(false);
+    setAddress("");
     pendingConnection.current = "";
   };
 
   return (
-    <div className={`app-shell ${selectedID ? "chat-open" : ""}`}>
-      <ConversationList
-        connections={state.connections}
-        messages={state.messages}
-        selectedID={selectedID}
-        seen={chat.seen}
-        onSelect={setSelectedID}
-        onNew={() => setPage("devices")}
-        onMenu={() => setMenu(true)}
-      >
-        {state.requests.length > 0 && (
-          <section className="request-stack" aria-label="Входящие подключения">
-            {state.requests.map((request) => (
-              <div className="request-banner" key={request.ID}>
-                <span className="request-icon">
-                  <ArrowDownLeft size={22} />
-                </span>
-                <div>
-                  <strong>Новое устройство хочет подключиться</strong>
-                  <p>{request.Address} · Разрешить обмен сообщениями?</p>
-                </div>
-                <div className="request-actions">
-                  <button
-                    className="button secondary compact"
-                    disabled={busy.has(`request:${request.ID}`)}
-                    onClick={() =>
-                      void run(`request:${request.ID}`, () =>
-                        api.reject(request.ID),
-                      )
-                    }
-                  >
-                    Отклонить
-                  </button>
-                  <button
-                    className="button primary compact"
-                    disabled={busy.has(`request:${request.ID}`)}
-                    onClick={() =>
-                      void run(
-                        `request:${request.ID}`,
-                        () => api.accept(request.ID),
-                        () => {
-                          setSelectedID(request.ID);
-                          setPage("messages");
-                        },
-                      )
-                    }
-                  >
-                    <Check size={15} />
-                    Принять
-                  </button>
-                </div>
-              </div>
-            ))}
-          </section>
-        )}
-
-        <div className="network-indicator">
-          <span
-            className={state.running ? "status-dot" : "status-dot offline"}
-          />
-          {onlineText}
-          {ready && !state.running && (
-            <button className="text-button" onClick={() => setPage("settings")}>
-              Настроить
-            </button>
+    <div className="app-shell">
+      {selected ? (
+        <ChatPanel
+          key={`${state.generation}:${selected.ID}`}
+          connection={selected}
+          messages={state.messages.filter(
+            (m) => m.connectionID === selected.ID,
           )}
-        </div>
-      </ConversationList>
-      <main className="workspace">
-        {selected ? (
-          <ChatPanel
-            key={`${state.generation}:${selected.ID}`}
-            connection={selected}
-            messages={state.messages.filter(
-              (m) => m.connectionID === selected.ID,
-            )}
-            draft={chat.drafts[selected.ID] ?? ""}
-            seen={chat.seen[selected.ID] ?? 0}
-            positions={chat.positions}
-            obscured={
-              page !== "messages" || manual || help || menu || !!disconnectID
-            }
-            busy={busy.has(`send:${selected.ID}`)}
-            onDraft={(text) => chat.setDraft(selected.ID, text)}
-            onSeen={(id) => chat.markSeen(selected.ID, id)}
-            onSend={(text) => {
-              const id = selected.ID;
-              void run(
-                `send:${id}`,
-                () => api.send(id, text),
-                () => chat.clearSent(id, text),
-              );
-            }}
-            onBack={() => setSelectedID("")}
-            onDisconnect={() => setDisconnectID(selected.ID)}
-          />
-        ) : (
-          <section className="chat-welcome">
-            <div className="welcome-icon">
-              <MessageCircle size={42} strokeWidth={1.4} />
+          draft={chat.drafts[selected.ID] ?? ""}
+          seen={chat.seen[selected.ID] ?? 0}
+          positions={chat.positions}
+          obscured={manual || settingsOpen || !!disconnectID}
+          busy={busy.has(`send:${selected.ID}`)}
+          onDraft={(text) => chat.setDraft(selected.ID, text)}
+          onSeen={(id) => chat.markSeen(selected.ID, id)}
+          onSend={(text) => {
+            const id = selected.ID;
+            void run(
+              `send:${id}`,
+              () => api.send(id, text),
+              () => chat.clearSent(id, text),
+            );
+          }}
+          onBack={() => setSelectedID("")}
+          onDisconnect={() => setDisconnectID(selected.ID)}
+        />
+      ) : (
+        <main className="home">
+          <header className="home-topbar">
+            <button
+              className="icon-button"
+              aria-label="Найти устройства"
+              disabled={!ready || !state.running || !localIP}
+              onClick={() => (state.searching ? cancelDiscover() : discover())}
+            >
+              {state.searching ? (
+                <Loader2 size={22} className="spin" />
+              ) : (
+                <Plus size={22} />
+              )}
+            </button>
+            <button
+              className="icon-button"
+              aria-label="Настройки"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <SettingsIcon size={21} />
+            </button>
+          </header>
+          {state.requests.length > 0 && (
+            <section
+              className="request-stack"
+              aria-label="Входящие подключения"
+            >
+              {state.requests.map((request) => (
+                <div className="request-banner" key={request.ID}>
+                  <span className="request-icon">
+                    <ArrowDownLeft size={22} />
+                  </span>
+                  <div>
+                    <strong>Новое устройство хочет подключиться</strong>
+                    <p>{request.Address} · Разрешить обмен сообщениями?</p>
+                  </div>
+                  <div className="request-actions">
+                    <button
+                      className="button secondary compact"
+                      disabled={busy.has(`request:${request.ID}`)}
+                      onClick={() =>
+                        void run(`request:${request.ID}`, () =>
+                          api.reject(request.ID),
+                        )
+                      }
+                    >
+                      Отклонить
+                    </button>
+                    <button
+                      className="button primary compact"
+                      disabled={busy.has(`request:${request.ID}`)}
+                      onClick={() =>
+                        void run(
+                          `request:${request.ID}`,
+                          () => api.accept(request.ID),
+                          () => setSelectedID(request.ID),
+                        )
+                      }
+                    >
+                      <Check size={15} />
+                      Принять
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+          {ready && !state.running && (
+            <div className="home-status">
+              <span className="status-dot offline" />
+              Сеть недоступна
+              <button
+                className="text-button"
+                onClick={() => setSettingsOpen(true)}
+              >
+                Настроить
+              </button>
             </div>
-            <h2>Разговор начинается рядом</h2>
-            <p>
-              Выберите диалог слева или найдите
-              <br />
-              устройство в вашей локальной сети.
-            </p>
-            <button
-              className="button primary"
-              onClick={() => setPage("devices")}
-            >
-              <Plus size={18} />
-              Найти собеседника
-            </button>
-            <span className="welcome-note">Без аккаунтов и облака</span>
-          </section>
-        )}
-      </main>
-      {menu && (
-        <Dialog title="Local Sender" onClose={() => setMenu(false)}>
-          <p className="dialog-description">
-            {localName} · {platformNames[state.platform] ?? "Desktop"}
-          </p>
-          <nav className="app-menu" aria-label="Основная навигация">
-            <button
-              className="menu-item"
-              onClick={() => {
-                setMenu(false);
-                setPage("settings");
-              }}
-            >
-              <SlidersHorizontal size={20} />
-              Настройки
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setMenu(false);
-                setPage("devices");
-              }}
-            >
-              <Network size={20} />
-              Устройства рядом
-            </button>
-            <button
-              className="menu-item"
-              onClick={() => {
-                setMenu(false);
-                setHelp(true);
-              }}
-            >
-              <CircleHelp size={20} />
-              Как это работает
-            </button>
-          </nav>
-        </Dialog>
-      )}
-      {page === "devices" && (
-        <Dialog title="Новый разговор" onClose={() => setPage("messages")}>
+          )}
+          <ConnectionList
+            connections={state.connections}
+            messages={state.messages}
+            selectedID={selectedID}
+            seen={chat.seen}
+            onSelect={setSelectedID}
+          />
           <DiscoveryPanel
             state={state}
             localIP={localIP}
             setLocalIP={setLocalIP}
-            filter={filter}
-            setFilter={setFilter}
             searched={searched}
             busy={busy}
-            onManual={() => {
-              setPage("messages");
-              setManual(true);
-            }}
-            discover={discover}
-            cancelSearch={() => void run("cancel-search", api.cancelSearch)}
             deviceCard={deviceCard}
           />
-        </Dialog>
+          <button
+            className="text-button home-manual"
+            aria-label="По IP-адресу"
+            onClick={() => setManual(true)}
+          >
+            По IP-адресу
+          </button>
+        </main>
       )}
-      {page === "settings" && (
-        <Dialog title="Настройки" onClose={() => setPage("messages")}>
+      {settingsOpen && (
+        <Dialog title="Настройки" onClose={() => setSettingsOpen(false)}>
           <SettingsPanel
             settings={settings}
             setSettings={setSettings}
@@ -571,44 +516,6 @@ export default function App() {
               Отключить
             </button>
           </div>
-        </Dialog>
-      )}
-      {help && (
-        <Dialog title="Всего три шага" onClose={() => setHelp(false)}>
-          <div className="help-steps">
-            {[
-              {
-                Icon: Wifi,
-                title: "Одна сеть",
-                text: "Подключите устройства к одному Wi-Fi или локальной сети.",
-              },
-              {
-                Icon: Search,
-                title: "Найдите друг друга",
-                text: "Запустите Local Sender на обоих устройствах и нажмите «Найти устройства».",
-              },
-              {
-                Icon: MessageCircle,
-                title: "Начните разговор",
-                text: "Подключитесь, дождитесь подтверждения и отправьте первое сообщение.",
-              },
-            ].map(({ Icon, title, text }, index) => (
-              <div className="help-step" key={title}>
-                <span>
-                  <Icon size={20} />
-                </span>
-                <div>
-                  <small>ШАГ 0{index + 1}</small>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="help-footnote">
-            Автопоиск может быть ограничен настройками сети или брандмауэром. В
-            таком случае подключитесь по IP-адресу.
-          </p>
         </Dialog>
       )}
       {createPortal(

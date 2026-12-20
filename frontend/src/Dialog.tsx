@@ -20,7 +20,7 @@ export function Dialog({
       if (previous?.isConnected) previous.focus();
       else
         document
-          .querySelector<HTMLButtonElement>('[aria-label="Открыть меню"]')
+          .querySelector<HTMLButtonElement>('[aria-label="Настройки"]')
           ?.focus();
     };
   }, []);

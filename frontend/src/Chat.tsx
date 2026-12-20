@@ -10,14 +10,10 @@ import {
   ArrowLeft,
   Check,
   Loader2,
-  Menu,
   MessageCircle,
   Monitor,
   MoreVertical,
-  Plus,
-  Search,
   Send,
-  X,
 } from "lucide-react";
 import { host, type Connection, type Message } from "./types";
 
@@ -32,26 +28,24 @@ const timeLabel = (time: string) =>
     hour: "2-digit",
     minute: "2-digit",
   });
-export function ConversationList({
+const avatarTone = (address: string) => {
+  let hash = 0;
+  for (const char of address) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return hash % 6;
+};
+export function ConnectionList({
   connections,
   messages,
   selectedID,
   seen,
   onSelect,
-  onNew,
-  onMenu,
-  children,
 }: {
   connections: Connection[];
   messages: Message[];
   selectedID: string;
   seen: Record<string, number>;
   onSelect: (id: string) => void;
-  onNew: () => void;
-  onMenu: () => void;
-  children: React.ReactNode;
 }) {
-  const [query, setQuery] = useState("");
   const last = new Map<string, Message>();
   for (const message of messages) last.set(message.connectionID, message);
   const chats = connections
@@ -62,127 +56,59 @@ export function ConversationList({
     }))
     .sort(
       (a, b) => (b.last?.id ?? -1) - (a.last?.id ?? -1) || b.index - a.index,
-    )
-    .filter(({ connection, last }) =>
-      `${connection.Address} ${last?.text ?? ""}`
-        .toLocaleLowerCase()
-        .includes(query.toLocaleLowerCase().trim()),
     );
+  if (!chats.length) return null;
   return (
-    <aside className="conversation-list" aria-label="Диалоги">
-      <header className="list-header">
-        <button
-          className="icon-button"
-          aria-label="Открыть меню"
-          onClick={onMenu}
-        >
-          <Menu size={22} />
-        </button>
-        <h1>
-          <img
-            className="brand-icon"
-            src="/app-icon.svg"
-            alt=""
-            aria-hidden="true"
-          />
-          Local Sender
-        </h1>
-        <span className="brand-dot" />
-      </header>
-      <div className="search-field">
-        <Search size={18} />
-        <input
-          aria-label="Поиск диалогов"
-          placeholder="Поиск диалогов"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        {query && (
+    <div className="connection-list">
+      {chats.map(({ connection, last }) => {
+        const unread = messages.filter(
+          (m) =>
+            m.connectionID === connection.ID &&
+            !m.outgoing &&
+            m.id > (seen[connection.ID] ?? 0),
+        ).length;
+        return (
           <button
-            className="icon-button"
-            aria-label="Очистить поиск"
-            onClick={() => setQuery("")}
+            key={connection.ID}
+            className={`conversation ${selectedID === connection.ID ? "selected" : ""}`}
+            aria-pressed={selectedID === connection.ID}
+            aria-label={`Диалог ${connection.Address}`}
+            onClick={() => onSelect(connection.ID)}
           >
-            <X size={16} />
+            <span
+              className={`conversation-avatar tone-${avatarTone(connection.Address)}`}
+            >
+              <Monitor size={22} />
+              <i
+                className={`status-dot ${connection.Status === "connected" ? "" : "offline"}`}
+              />
+            </span>
+            <span className="conversation-body">
+              <strong>{host(connection.Address)}</strong>
+              <small>
+                {last
+                  ? `${last.outgoing ? "Вы: " : ""}${last.text}`
+                  : statusNames[connection.Status]}
+              </small>
+              <span className="connection-state">
+                {statusNames[connection.Status]}
+              </span>
+            </span>
+            <span className="conversation-meta">
+              {last && <time>{timeLabel(last.time)}</time>}
+              {unread > 0 && (
+                <span
+                  className="unread-pill"
+                  aria-label={`${unread} непрочитанных`}
+                >
+                  {unread}
+                </span>
+              )}
+            </span>
           </button>
-        )}
-      </div>
-      <button className="button new-chat" onClick={onNew}>
-        <Plus size={19} />
-        Новый разговор
-      </button>
-      {children}
-      <div className="conversation-scroll">
-        {!connections.length ? (
-          <div className="list-empty">
-            <MessageCircle size={30} />
-            <h2>Ваши разговоры</h2>
-            <p>
-              Найдите устройство рядом,
-              <br />
-              чтобы начать общение.
-            </p>
-          </div>
-        ) : !chats.length ? (
-          <div className="list-empty">
-            <Search size={26} />
-            <h2>Ничего не найдено</h2>
-            <p>Попробуйте другой адрес или текст.</p>
-            <button className="text-button" onClick={() => setQuery("")}>
-              Очистить поиск
-            </button>
-          </div>
-        ) : (
-          chats.map(({ connection, last }) => {
-            const unread = messages.filter(
-              (m) =>
-                m.connectionID === connection.ID &&
-                !m.outgoing &&
-                m.id > (seen[connection.ID] ?? 0),
-            ).length;
-            return (
-              <button
-                key={connection.ID}
-                className={`conversation ${selectedID === connection.ID ? "selected" : ""}`}
-                aria-pressed={selectedID === connection.ID}
-                aria-label={`Диалог ${connection.Address}`}
-                onClick={() => onSelect(connection.ID)}
-              >
-                <span className="conversation-avatar">
-                  <Monitor size={23} />
-                  <i
-                    className={`status-dot ${connection.Status === "connected" ? "" : "offline"}`}
-                  />
-                </span>
-                <span className="conversation-body">
-                  <strong>{host(connection.Address)}</strong>
-                  <small>
-                    {last
-                      ? `${last.outgoing ? "Вы: " : ""}${last.text}`
-                      : statusNames[connection.Status]}
-                  </small>
-                  <span className="connection-state">
-                    {statusNames[connection.Status]}
-                  </span>
-                </span>
-                <span className="conversation-meta">
-                  {last && <time>{timeLabel(last.time)}</time>}
-                  {unread > 0 && (
-                    <span
-                      className="unread-pill"
-                      aria-label={`${unread} непрочитанных`}
-                    >
-                      {unread}
-                    </span>
-                  )}
-                </span>
-              </button>
-            );
-          })
-        )}
-      </div>
-      <footer className="list-footer">В одной сети. На прямой связи.</footer>
-    </aside>
+        );
+      })}
+    </div>
   );
 }
 
@@ -305,16 +231,21 @@ export function ChatPanel({
   };
   return (
     <section className="chat-panel" aria-label={`Чат с ${connection.Address}`}>
-      <header className="chat-header">
+      <header className="chat-header" onClick={onBack}>
         <button
           className="icon-button mobile-back"
-          aria-label="Назад к диалогам"
-          onClick={onBack}
+          aria-label="Назад"
+          onClick={(e) => {
+            e.stopPropagation();
+            onBack();
+          }}
         >
           <ArrowLeft size={22} />
         </button>
-        <span className="conversation-avatar">
-          <Monitor size={23} />
+        <span
+          className={`conversation-avatar tone-${avatarTone(connection.Address)}`}
+        >
+          <Monitor size={21} />
         </span>
         <div className="chat-heading">
           <h2>{host(connection.Address)}</h2>
@@ -328,6 +259,7 @@ export function ChatPanel({
         </div>
         <details
           className="chat-menu"
+          onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               setMenu(false);
@@ -449,9 +381,6 @@ export function ChatPanel({
           {busy ? <Loader2 size={21} className="spin" /> : <Send size={21} />}
         </button>
       </form>
-      <p className="session-note">
-        История доступна до перезапуска приложения или сети
-      </p>
     </section>
   );
 }

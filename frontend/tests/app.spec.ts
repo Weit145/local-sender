@@ -1,24 +1,45 @@
 import { test, expect } from "@playwright/test";
 
-test("chat layout keeps the green style, settings persist, dialogs remain accessible", async ({
+test("chat layout uses compact dark-green theme, settings persist, dialogs remain accessible", async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.getByText("Готово к подключению")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Разговор начинается рядом" }),
+    page.getByRole("button", { name: "Найти устройства", exact: true }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Настройки", exact: true }),
   ).toBeVisible();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "terminal");
-  expect(
-    await page
-      .locator("html")
-      .evaluate((element) => getComputedStyle(element).backgroundColor),
-  ).toBe("rgb(5, 10, 7)");
+  await expect(page.locator(".home")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    "dark-green",
+  );
+  await expect
+    .poll(() =>
+      page
+        .locator("html")
+        .evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .toBe("rgb(5, 10, 7)");
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await expect
+    .poll(() =>
+      page
+        .locator("html")
+        .evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .toBe("rgb(5, 10, 7)");
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.screenshot({ path: "test-results/terminal-devices.png" });
-  await page.getByRole("button", { name: "Открыть меню" }).click();
   await page.getByRole("button", { name: "Настройки", exact: true }).click();
   await expect(
     page.getByRole("group", { name: "Тема оформления" }),
@@ -34,11 +55,15 @@ test("chat layout keeps the green style, settings persist, dialogs remain access
   await page.getByRole("button", { name: "Закрыть уведомление" }).click();
   await page.screenshot({ path: "test-results/terminal-settings.png" });
   await page.reload();
-  await expect(page.getByText("Готово к подключению")).toBeVisible();
-  await page.getByRole("button", { name: "Открыть меню" }).click();
+  await expect(
+    page.getByRole("button", { name: "Найти устройства", exact: true }),
+  ).toBeEnabled();
   await page.getByRole("button", { name: "Настройки", exact: true }).click();
   await expect(page.getByLabel(/Время поиска/)).toHaveValue("2");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "terminal");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    "dark-green",
+  );
   await page.setViewportSize({ width: 860, height: 620 });
   await expect
     .poll(() =>
@@ -46,9 +71,6 @@ test("chat layout keeps the green style, settings persist, dialogs remain access
     )
     .toBe(true);
   await page.keyboard.press("Escape");
-  await page
-    .getByRole("button", { name: "Новый разговор", exact: true })
-    .click();
   await page.getByRole("button", { name: "По IP-адресу", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(
@@ -70,11 +92,12 @@ test("two real instances discover, reject, accept, exchange messages and disconn
   try {
     await peer.goto("http://127.0.0.1:19451");
     await page.goto("/");
-    await expect(page.getByText("Готово к подключению")).toBeVisible();
-    await expect(peer.getByText("Готово к подключению")).toBeVisible();
-    await page
-      .getByRole("button", { name: "Новый разговор", exact: true })
-      .click();
+    await expect(
+      page.getByRole("button", { name: "Найти устройства", exact: true }),
+    ).toBeEnabled();
+    await expect(
+      peer.getByRole("button", { name: "Найти устройства", exact: true }),
+    ).toBeEnabled();
     await page
       .getByRole("button", { name: "Найти устройства", exact: true })
       .click();
@@ -98,12 +121,13 @@ test("two real instances discover, reject, accept, exchange messages and disconn
     await expect(page.getByRole("alert")).toContainText(
       "Собеседник отклонил подключение",
     );
-    await page
-      .getByRole("button", { name: "Новый разговор", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Назад", exact: true }).click();
     await page
       .getByRole("button", { name: "Найти устройства", exact: true })
       .click();
+    await expect(
+      page.getByText("127.0.0.1:19461", { exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "Подключиться", exact: true })
       .click();
@@ -158,11 +182,12 @@ test("manual connection can be canceled while waiting for approval", async ({
   try {
     await peer.goto("http://127.0.0.1:19451");
     await page.goto("/");
-    await expect(peer.getByText("Готово к подключению")).toBeVisible();
-    await expect(page.getByText("Готово к подключению")).toBeVisible();
-    await page
-      .getByRole("button", { name: "Новый разговор", exact: true })
-      .click();
+    await expect(
+      peer.getByRole("button", { name: "Найти устройства", exact: true }),
+    ).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Найти устройства", exact: true }),
+    ).toBeEnabled();
     await page
       .getByRole("button", { name: "По IP-адресу", exact: true })
       .click();
@@ -191,7 +216,7 @@ test("manual connection can be canceled while waiting for approval", async ({
 });
 
 // Exercise multiple real connections: UI state must stay attached to its chat.
-test("dialog search, drafts, unread, scroll and generation reset", async ({
+test("drafts, unread, scroll and generation reset", async ({
   page,
   browser,
 }) => {
@@ -203,10 +228,17 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
   const input = page.getByRole("textbox", { name: "Сообщение", exact: true });
   const select = (port: number) =>
     page.getByRole("button", { name: `Диалог 127.0.0.1:${port}`, exact: true });
+  const goHome = async () => {
+    const back = page.getByRole("button", { name: "Назад", exact: true });
+    if (await back.isVisible()) await back.click();
+  };
   const connect = async (port: number, remote: typeof page) => {
-    await page
-      .getByRole("button", { name: "Новый разговор", exact: true })
-      .click();
+    await goHome();
+    const remoteBack = remote.getByRole("button", {
+      name: "Назад",
+      exact: true,
+    });
+    if (await remoteBack.isVisible()) await remoteBack.click();
     await page
       .getByRole("button", { name: "По IP-адресу", exact: true })
       .click();
@@ -214,18 +246,21 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
       .getByRole("textbox", { name: "Адрес устройства" })
       .fill(`127.0.0.1:${port}`);
     await page
+      .getByRole("dialog")
       .getByRole("button", { name: "Подключиться", exact: true })
       .click();
     await remote.getByRole("button", { name: "Принять", exact: true }).click();
     await expect(input).toBeEnabled();
-    await expect(select(port)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   };
   try {
     await page.goto("/");
     await peer.goto("http://127.0.0.1:19451");
     await third.goto("http://127.0.0.1:19452");
+    await expect(
+      page.getByRole("button", { name: "Найти устройства", exact: true }),
+    ).toBeEnabled();
     // Reset the shared backend's history left by earlier scenarios.
-    await page.getByRole("button", { name: "Открыть меню" }).click();
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
     await page
       .getByRole("textbox", { name: /^Адрес поиска/ })
@@ -241,33 +276,12 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
     await connect(19462, third);
     await expect(input).toHaveValue("");
     await input.fill("Черновик второго чата");
+    await goHome();
     await select(19461).click();
     await expect(input).toHaveValue("Черновик первого чата");
+    await goHome();
     await select(19462).click();
     await expect(input).toHaveValue("Черновик второго чата");
-
-    await third
-      .getByRole("textbox", { name: "Сообщение", exact: true })
-      .fill("Сообщение для поиска");
-    await third.getByRole("button", { name: "Отправить сообщение" }).click();
-    const search = page.getByRole("textbox", { name: "Поиск диалогов" });
-    await search.fill("ДЛЯ ПОИСКА");
-    await expect(page.locator(".conversation")).toHaveCount(1);
-    await expect(select(19462)).toBeVisible();
-    await search.fill("нет такого устройства");
-    await expect(
-      page.getByRole("heading", { name: "Ничего не найдено" }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Очистить поиск", exact: true })
-      .first()
-      .click();
-    await expect(page.locator(".conversation")).toHaveCount(2);
-    await search.fill("19461");
-    await expect(page.locator(".conversation")).toHaveCount(1);
-    await page
-      .getByRole("button", { name: "Очистить поиск", exact: true })
-      .click();
 
     // An unsuccessful RPC must not erase the draft or claim it was sent.
     await page.route("**/wails/runtime", async (route) => {
@@ -315,19 +329,21 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
     );
 
     // Incoming in a different chat is unread until the chat is displayed and focused.
-    await select(19462).click();
     await peer
       .getByRole("textbox", { name: "Сообщение", exact: true })
       .fill("Непрочитанное сообщение");
     await peer.getByRole("button", { name: "Отправить сообщение" }).click();
+    await goHome();
     await expect(select(19461).locator(".unread-pill")).toBeVisible();
     await page.bringToFront();
     await select(19461).click();
     await expect(page.locator(".message-bubble").last()).toContainText(
       "Непрочитанное сообщение",
     );
-    await expect(select(19461).locator(".unread-pill")).toHaveCount(0);
     await expect(input).toHaveValue("Черновик первого чата");
+    await goHome();
+    await expect(select(19461).locator(".unread-pill")).toHaveCount(0);
+    await select(19461).click();
 
     // Fill the history using actual sends, then verify incoming does not move a reader.
     const remoteInput = peer.getByRole("textbox", {
@@ -353,9 +369,12 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
     ).toBeVisible();
     await remoteInput.fill("Новое внизу истории");
     await peer.getByRole("button", { name: "Отправить сообщение" }).click();
-    await expect(select(19461)).toContainText("Новое внизу истории");
+    await expect(history).toContainText("Новое внизу истории");
     expect(await history.evaluate((element) => element.scrollTop)).toBe(0);
+    await goHome();
+    await expect(select(19461)).toContainText("Новое внизу истории");
     await select(19462).click();
+    await goHome();
     await select(19461).click();
     expect(await history.evaluate((element) => element.scrollTop)).toBe(0);
     await page.bringToFront();
@@ -363,7 +382,9 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
     await expect(page.locator(".message-bubble").last()).toContainText(
       "Новое внизу истории",
     );
+    await goHome();
     await expect(select(19461).locator(".unread-pill")).toHaveCount(0);
+    await select(19461).click();
     await remoteInput.fill("Автопрокрутка у нижней границы");
     await peer.getByRole("button", { name: "Отправить сообщение" }).click();
     await expect(page.locator(".message-bubble").last()).toBeInViewport();
@@ -373,22 +394,40 @@ test("dialog search, drafts, unread, scroll and generation reset", async ({
     await expect(input).toBeInViewport();
     await expect(page.locator(".message-bubble").last()).toBeInViewport();
     await page.screenshot({ path: "test-results/chat-compact.png" });
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 560, height: 640 });
+    await expect(page.locator(".chat-panel")).toBeVisible();
     await expect(input).toBeInViewport();
     await expect(page.locator(".message-bubble").last()).toBeInViewport();
-    await page.screenshot({ path: "test-results/chat-mobile.png" });
-    await page.getByRole("button", { name: "Назад к диалогам" }).click();
-    await expect(search).toBeVisible();
-    await expect(input).toHaveCount(0);
     await expect
       .poll(() =>
         page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       )
       .toBe(true);
+    await page.screenshot({ path: "test-results/chat-compact-window.png" });
+    await page.setViewportSize({ width: 500, height: 560 });
+    await expect(page.locator(".chat-panel")).toBeVisible();
+    await expect(input).toBeInViewport();
+    await expect(page.locator(".message-bubble").last()).toBeInViewport();
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
+    await page.screenshot({ path: "test-results/chat-min-window.png" });
+    await goHome();
+    await expect(page.locator(".home")).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true);
+    await select(19462).click();
+    await expect(input).toHaveValue("");
+    await goHome();
     await select(19461).click();
     await expect(input).toHaveValue("Черновик первого чата");
     await page.setViewportSize({ width: 1240, height: 820 });
-    await page.getByRole("button", { name: "Открыть меню" }).click();
+    await goHome();
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
     await page
       .getByRole("textbox", { name: /^Адрес поиска/ })

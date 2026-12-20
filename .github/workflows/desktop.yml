@@ -37,6 +37,9 @@ jobs:
         run: go test -race ./...
       - name: Build desktop application and verify platform icons
         run: node scripts/build-desktop.mjs
+      - name: Build Debian package
+        if: runner.os == 'Linux'
+        run: node scripts/build-deb.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: local-sender-${{ runner.os }}-${{ runner.arch }}

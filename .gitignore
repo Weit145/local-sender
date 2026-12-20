@@ -34,6 +34,7 @@ go.work.sum
 
 # Desktop build artifacts
 /bin/
+/desktop
 /frontend/node_modules/
 /frontend/dist/*
 !/frontend/dist/.gitkeep

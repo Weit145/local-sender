@@ -30,7 +30,7 @@ func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 	}
 	buf := make([]byte, 1024)
 	for {
-		n, _, err := conn.ReadFromUDP(buf)
+		n, remote, err := conn.ReadFromUDP(buf)
 		if ctx.Err() != nil {
 			if parent.Err() != nil {
 				return parent.Err()
@@ -45,9 +45,13 @@ func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 			continue
 		}
 		id, err := uuid.Parse(parts[1])
-		if err != nil {
-			return err
+		if err != nil || id == d.uniqueID || remote.IP.To4() == nil {
+			continue
 		}
-		d.AddServer(id, parts[2])
+		_, port, err := net.SplitHostPort(parts[2])
+		if err != nil {
+			continue
+		}
+		d.AddServer(id, net.JoinHostPort(remote.IP.String(), port))
 	}
 }

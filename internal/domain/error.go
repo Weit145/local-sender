@@ -15,4 +15,6 @@ var (
 	ErrServerAlreadyStarted = errors.New("server already started")
 	ErrValidation           = errors.New("validation failed")
 	ErrDatabase             = errors.New("database error")
+	ErrInvalidAddress       = errors.New("invalid address")
+	ErrInvalidMessage       = errors.New("message must be a non-empty single line")
 )

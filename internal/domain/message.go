@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"time"
 	"uuid"
 )
@@ -43,4 +44,11 @@ func FromMessage(
 		outgoing: outgoing,
 		createAt: createAt,
 	}
+}
+
+func ValidateMessage(text string) error {
+	if strings.TrimSpace(text) == "" || strings.ContainsAny(text, "\r\n") {
+		return ErrInvalidMessage
+	}
+	return nil
 }

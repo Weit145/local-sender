@@ -33,6 +33,12 @@ func NewEventMessageReceived(
 	}
 }
 
+// NewEventMessageReceivedErr создаёт событие полученного сообщения, несущее
+// ошибку (например, сбой записи в репозиторий) вместе с текстом сообщения.
+func NewEventMessageReceivedErr(device Device, text string, err error) Event {
+	return Event{types: EventMessageReceived, device: device, text: text, err: err}
+}
+
 func NewEventConnectionClosed(
 	device Device,
 	err error,

@@ -2,32 +2,23 @@ package sqlite
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
+	"time"
 	"uuid"
 
 	"github.com/Weit145/local-sender/internal/domain"
-	"github.com/Weit145/local-sender/internal/repositories/storage/sqlite/model"
-	"github.com/jmoiron/sqlx"
 )
 
-const selectMessages = `SELECT m.id, m.device_id, m.outgoing, m.msg, m.create_at, d.address
-	FROM messages AS m
-	JOIN devices AS d ON d.id = m.device_id`
-
-type messageWithDevice struct {
-	model.Message
-	Address string `db:"address"`
-}
-
-func (r *Repository) CreateMessage(ctx context.Context, msg domain.Message) error {
+func (r *Repository) CreateMessage(
+	ctx context.Context,
+	msg domain.Message,
+) error {
 	device := msg.Device()
-	_, err := r.ctxGetter.DefaultTrOrDB(ctx, r.db).ExecContext(
-		ctx,
+	_, err := r.ctxGetter.DefaultTrOrDB(ctx, r.db).Exec(
 		`INSERT INTO messages (id, device_id, outgoing, msg, create_at)
 		VALUES ($1, $2, $3, $4, $5)`,
-		msg.Id().String(),
-		device.Id().String(),
+		msg.Id(),
+		device.Id(),
 		msg.Outgoing(),
 		msg.Text(),
 		msg.CreateAt().UTC(),
@@ -38,53 +29,77 @@ func (r *Repository) CreateMessage(ctx context.Context, msg domain.Message) erro
 	return nil
 }
 
-func (r *Repository) GetMessage(ctx context.Context, id uuid.UUID) (domain.Message, error) {
-	var row messageWithDevice
-	err := sqlx.GetContext(ctx, r.messageReader(ctx), &row, selectMessages+`
-		WHERE m.id = $1`, id.String())
+func (r *Repository) GetMessage(
+	ctx context.Context,
+	id uuid.UUID,
+) (domain.Message, error) {
+	var (
+		messageID uuid.UUID
+		deviceID  uuid.UUID
+		outgoing  bool
+		text      string
+		createAt  time.Time
+		address   string
+	)
+	err := r.ctxGetter.DefaultTrOrDB(ctx, r.db).QueryRow(
+		`SELECT m.id, m.device_id, m.outgoing, m.msg, m.create_at, d.address
+		FROM messages AS m
+		JOIN devices AS d ON d.id = m.device_id
+		WHERE m.id = $1`,
+		id,
+	).Scan(&messageID, &deviceID, &outgoing, &text, &createAt, &address)
 	if err != nil {
-		return domain.Message{}, fmt.Errorf("get message %s: %w", id, err)
+		var zero domain.Message
+		return zero, fmt.Errorf("get message %s: %w", id, err)
 	}
 
-	msg, err := row.toDomain()
-	if err != nil {
-		return domain.Message{}, fmt.Errorf("decode message %s: %w", id, err)
-	}
-	return msg, nil
+	return domain.FromMessage(
+		messageID,
+		domain.NewDevice(deviceID, address),
+		text,
+		outgoing,
+		createAt,
+	), nil
 }
 
 func (r *Repository) GetMessages(ctx context.Context, deviceID uuid.UUID) ([]domain.Message, error) {
-	rows := []messageWithDevice{}
-	err := sqlx.SelectContext(ctx, r.messageReader(ctx), &rows, selectMessages+`
+	rows, err := r.ctxGetter.DefaultTrOrDB(ctx, r.db).Query(
+		`SELECT m.id, m.device_id, m.outgoing, m.msg, m.create_at, d.address
+		FROM messages AS m
+		JOIN devices AS d ON d.id = m.device_id
 		WHERE m.device_id = $1
-		ORDER BY m.create_at, m.id`, deviceID.String())
+		ORDER BY m.create_at, m.id`,
+		deviceID,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("get messages for device %s: %w", deviceID, err)
 	}
+	defer rows.Close()
 
-	messages := make([]domain.Message, 0, len(rows))
-	for _, row := range rows {
-		msg, err := row.toDomain()
-		if err != nil {
-			return nil, fmt.Errorf("decode message %s for device %s: %w", row.Id, deviceID, err)
+	var result []domain.Message
+	for rows.Next() {
+		var (
+			messageID       uuid.UUID
+			messageDeviceID uuid.UUID
+			outgoing        bool
+			text            string
+			createAt        time.Time
+			address         string
+		)
+		if err := rows.Scan(&messageID, &messageDeviceID, &outgoing, &text, &createAt, &address); err != nil {
+			return nil, fmt.Errorf("scan message for device %s: %w", deviceID, err)
 		}
-		messages = append(messages, msg)
+		result = append(result, domain.FromMessage(
+			messageID,
+			domain.NewDevice(messageDeviceID, address),
+			text,
+			outgoing,
+			createAt,
+		))
 	}
-	return messages, nil
-}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get messages for device %s: %w", deviceID, err)
+	}
 
-func (r *Repository) messageReader(ctx context.Context) sqlx.ExtContext {
-	db := sqlx.NewDb(r.db, "sqlite")
-	if tx, ok := r.ctxGetter.DefaultTrOrDB(ctx, r.db).(*sql.Tx); ok {
-		return &sqlx.Tx{Tx: tx, Mapper: db.Mapper}
-	}
-	return db
-}
-
-func (row messageWithDevice) toDomain() (domain.Message, error) {
-	device, err := (model.Device{Id: row.DeviceId, Address: row.Address}).ToDomain()
-	if err != nil {
-		return domain.Message{}, err
-	}
-	return row.Message.ToDomain(device)
+	return result, nil
 }

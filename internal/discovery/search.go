@@ -3,9 +3,10 @@ package discovery
 import (
 	"context"
 	"net"
+	"strings"
+	"uuid"
 )
 
-// FindServers treats its own search deadline as successful completion.
 func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 	ctx, cancel := context.WithTimeout(parent, d.timeout)
 	defer cancel()
@@ -39,42 +40,18 @@ func (d *Discover) FindServers(parent context.Context, localIP net.IP) error {
 		if err != nil {
 			return err
 		}
-		d.AddServer(remote.IP.String(), string(buf[:n]))
-	}
-}
-
-func (d *Discover) ReadInterfaces() ([]InterfaceAddress, error) { return ReadInterfaces() }
-
-type InterfaceAddress struct {
-	Name    string
-	Network *net.IPNet
-}
-
-func ReadInterfaces() ([]InterfaceAddress, error) {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil, err
-	}
-
-	var result []InterfaceAddress
-
-	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		parts := strings.SplitN(string(buf[:n]), ":", 3)
+		if len(parts) != 3 || parts[0] != "MY_TCP_PORT" {
 			continue
 		}
-
-		addresses, err := iface.Addrs()
+		id, err := uuid.Parse(parts[1])
+		if err != nil || id == d.uniqueID || remote.IP.To4() == nil {
+			continue
+		}
+		_, port, err := net.SplitHostPort(parts[2])
 		if err != nil {
 			continue
 		}
-
-		for _, address := range addresses {
-			network, ok := address.(*net.IPNet)
-			if !ok || network.IP.To4() == nil {
-				continue
-			}
-			result = append(result, InterfaceAddress{Name: iface.Name, Network: network})
-		}
+		d.AddServer(id, net.JoinHostPort(remote.IP.String(), port))
 	}
-	return result, nil
 }

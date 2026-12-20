@@ -1,0 +1,68 @@
+version: '3'
+
+vars:
+  GOOSE_VERSION: 'v3.28.0'
+  BIN_DIR: '{{.ROOT_DIR}}/bin'
+  GOOSE: '{{.BIN_DIR}}/goose'
+
+tasks:
+  up:
+    desc: Запускает Docker Compose без пересборки
+    cmds:
+      - docker compose up
+
+  build:
+    desc: Собирает Docker-образы и запускает Compose
+    cmds:
+      - docker compose up --build
+
+  down:
+    desc: Останавливает Compose, сохраняя том БД
+    cmds:
+      - docker compose down
+
+  delete:
+    desc: Останавливает Compose и удаляет том БД со всеми данными
+    cmds:
+      - docker compose down -v --remove-orphans
+
+  test:
+    desc: Запускает тесты всех Go-пакетов
+    cmds:
+      - go test ./...
+
+  app:build:
+    desc: Собирает локальный бинарник bin/app
+    cmds:
+      - mkdir -p '{{.BIN_DIR}}'
+      - go build -o '{{.BIN_DIR}}/app' ./cmd/app
+
+  goose:install:
+    cmds:
+      - GOBIN={{.BIN_DIR}} go install github.com/pressly/goose/v3/cmd/goose@{{.GOOSE_VERSION}}
+    status:
+      - test -x {{.GOOSE}}
+
+  migrate:up:
+    deps: [goose:install]
+    dotenv: ['.env']
+    cmds:
+      - '{{.GOOSE}} -dir migrations postgres "${PG_DSN:-postgres://postgres:postgres@localhost:5432/postgres}" up'
+
+  migrate:down:
+    deps: [goose:install]
+    dotenv: ['.env']
+    cmds:
+      - '{{.GOOSE}} -dir migrations postgres "${PG_DSN:-postgres://postgres:postgres@localhost:5432/postgres}" down'
+
+  migrate:status:
+    deps: [goose:install]
+    dotenv: ['.env']
+    cmds:
+      - '{{.GOOSE}} -dir migrations postgres "${PG_DSN:-postgres://postgres:postgres@localhost:5432/postgres}" status'
+
+  migrate:create:
+    desc: "Создаёт новый файл миграции. Использование: task migrate:create -- <имя_миграции>"
+    deps: [goose:install]
+    cmds:
+      - '{{.GOOSE}} -dir migrations create {{.CLI_ARGS}} sql'

@@ -2,13 +2,15 @@ package port
 
 import (
 	"context"
-	"github.com/Weit145/local-sender/internal/discovery"
 	"net"
+	"uuid"
+
+	"github.com/Weit145/local-sender/internal/domain"
 )
 
 type Discover interface {
-	GetServers() map[string]string
+	GetServers() map[uuid.UUID]string
 	FindServers(context.Context, net.IP) error
-	ReadInterfaces() ([]discovery.InterfaceAddress, error)
+	ReadInterfaces() ([]domain.InterfaceAddress, error)
 	FindClient(context.Context, chan<- error) error
 }

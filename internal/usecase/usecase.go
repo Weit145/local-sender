@@ -2,57 +2,74 @@ package usecase
 
 import (
 	"context"
-	"sync"
 
-	"github.com/Weit145/local-sender/internal/connect"
+	"github.com/Weit145/local-sender/internal/domain"
 	"github.com/Weit145/local-sender/internal/usecase/port"
 )
 
-type run struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	fail   context.CancelCauseFunc
-	wg     sync.WaitGroup
-}
-type session struct {
-	ctx      context.Context
-	finished chan struct{}
-	info     ConnectionInfo
-	conn     *connect.Connection
-	cancel   context.CancelFunc
-	ready    chan struct{}
-	readyErr error
-	decided  bool
-}
-
 type Usecase struct {
-	con       port.Connect
-	disc      port.Discover
-	lifecycle sync.Mutex
-	mu        sync.Mutex
-	current   *run
-	sessions  map[string]*session
-	devices   []Device
-	searching bool
-	nextID    uint64
-	events    chan Event
+	con  port.Messager
+	disc port.Discover
+	repo port.Repository
+	out  chan domain.Event
 }
 
-func NewUsecase(con port.Connect, disc port.Discover) *Usecase {
-	return &Usecase{con: con, disc: disc, sessions: make(map[string]*session), events: make(chan Event, 256)}
+func NewUsecase(con port.Messager, disc port.Discover, repo port.Repository) *Usecase {
+	return &Usecase{con: con, disc: disc, repo: repo, out: make(chan domain.Event, 128)}
 }
 
-func (u *Usecase) Events() <-chan Event { return u.events }
+func (u *Usecase) Events() <-chan domain.Event { return u.out }
 
-// Prefer publishing a final state when there is space, even after cancellation.
-func (u *Usecase) emit(ctx context.Context, event Event) {
-	select {
-	case u.events <- event:
-		return
-	default:
+func (u *Usecase) Start(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
+	if err := u.con.StartServer(ctx); err != nil {
+		return err
+	}
+	ready := make(chan error, 1)
+	go u.disc.FindClient(ctx, ready)
 	select {
-	case u.events <- event:
 	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-ready:
+		if err != nil {
+			return err
+		}
+	}
+	go u.pumpEvents(ctx)
+	return nil
+}
+
+func (u *Usecase) Stop(ctx context.Context) error {
+	return u.con.Stop(ctx)
+}
+
+func (u *Usecase) pumpEvents(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event, ok := <-u.con.Events():
+			if !ok {
+				return
+			}
+			if event.Type() == domain.EventMessageReceived {
+				device := event.Device()
+				if err := u.ensureDevice(ctx, device); err != nil {
+					event = domain.NewEventMessageReceivedErr(device, event.Text(), err)
+				} else {
+					msg := domain.NewMessage(device, event.Text(), false)
+					if err := u.repo.CreateMessage(ctx, msg); err != nil {
+						event = domain.NewEventMessageReceivedErr(device, event.Text(), err)
+					}
+				}
+			}
+			select {
+			case u.out <- event:
+			case <-ctx.Done():
+				return
+			}
+		}
 	}
 }

@@ -10,6 +10,7 @@ export interface NetworkInterface {
   Network: string;
 }
 export interface Device {
+  ID?: string;
   IP: string;
   Address: string;
 }
@@ -25,12 +26,22 @@ export interface ConnectionRequest {
   ID: string;
   Address: string;
 }
+export type MessageState = "pending" | "delivered" | "received";
 export interface Message {
   id: number;
   connectionID: string;
   text: string;
   outgoing: boolean;
   time: string;
+  state?: MessageState;
+}
+/** Reserved for persistent dialog history once the backend exposes it. */
+export interface Dialog {
+  id: string;
+  address: string;
+  lastMessage?: string;
+  lastTime?: string;
+  unread?: number;
 }
 export interface State {
   revision: number;

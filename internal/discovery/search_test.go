@@ -5,35 +5,44 @@ import (
 	"net"
 	"testing"
 	"time"
+	"uuid"
 )
 
-func TestFindServersSavesReplyAndHonorsTimeout(t *testing.T) {
-	server, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+func TestFindServersUsesSenderIPForHostlessTCPAddress(t *testing.T) {
+	t.Parallel()
+	responder, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	defer responder.Close()
+
+	peerID := uuid.New()
+	ownID := uuid.New()
 	go func() {
-		buffer := make([]byte, 1024)
-		_, peer, err := server.ReadFromUDP(buffer)
-		if err == nil {
-			server.WriteToUDP([]byte("MY_TCP_PORT::8080"), peer)
+		buf := make([]byte, 1024)
+		for {
+			_, remote, err := responder.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			_, _ = responder.WriteToUDP([]byte("MY_TCP_PORT:"+peerID.String()+"::8080"), remote)
+			_, _ = responder.WriteToUDP([]byte("MY_TCP_PORT:"+ownID.String()+"::8080"), remote)
 		}
 	}()
-	d := NewDiscover(":8080", ":9999", server.LocalAddr().String(), 100*time.Millisecond)
-	done := make(chan struct{})
-	go func() { d.FindServers(context.Background(), net.IPv4(127, 0, 0, 1)); close(done) }()
+
+	d := NewDiscover(":8080", ":0", responder.LocalAddr().String(), ownID, 300*time.Millisecond)
+	servers := make(chan map[uuid.UUID]string, 1)
+	go func() {
+		_ = d.FindServers(context.Background(), net.IPv4(127, 0, 0, 1))
+		servers <- d.GetServers()
+	}()
+
 	select {
-	case <-done:
+	case got := <-servers:
+		if len(got) != 1 || got[peerID] != "127.0.0.1:8080" {
+			t.Fatalf("servers = %v, want peer at 127.0.0.1:8080 without self", got)
+		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("search ignored configured timeout")
-	}
-	servers := d.GetServers()
-	if servers["127.0.0.1"] != "MY_TCP_PORT::8080" {
-		t.Fatalf("reply not saved: %v", servers)
-	}
-	delete(servers, "127.0.0.1")
-	if len(d.GetServers()) != 1 {
-		t.Fatal("caller modified internal map")
+		t.Fatal("search did not finish")
 	}
 }

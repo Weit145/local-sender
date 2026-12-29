@@ -34,6 +34,24 @@ export interface Message {
   outgoing: boolean;
   time: string;
   state?: MessageState;
+  fileName?: string;
+  fileSize?: number;
+  fileAvailable?: boolean;
+}
+export function formatFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "0 Б";
+  if (bytes < 1024) return `${Math.round(bytes)} Б`;
+  const units = ["КиБ", "МиБ", "ГиБ"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  const formatted = new Intl.NumberFormat("ru-RU", {
+    maximumFractionDigits: value >= 10 ? 0 : 1,
+  }).format(value);
+  return `${formatted} ${units[unit]}`;
 }
 /** Reserved for persistent dialog history once the backend exposes it. */
 export interface Dialog {

@@ -91,6 +91,21 @@ func TestConfigPathDefault(t *testing.T) {
 	}
 }
 
+func TestDatabasePathIsPerConfig(t *testing.T) {
+	dir := t.TempDir()
+	if got, want := databasePath(filepath.Join(dir, "settings.json")), filepath.Join(dir, "local-sender.db"); got != want {
+		t.Fatalf("databasePath(default) = %q, want %q", got, want)
+	}
+	first := databasePath(filepath.Join(dir, "first.json"))
+	second := databasePath(filepath.Join(dir, "second.json"))
+	if first == second {
+		t.Fatalf("different configs share database %q", first)
+	}
+	if got, want := first, filepath.Join(dir, "first.db"); got != want {
+		t.Fatalf("databasePath(first) = %q, want %q", got, want)
+	}
+}
+
 func TestLegacyThemeSettingsPreserveNetworkConfiguration(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	data := []byte(`{"tcpAddress":":8088","udpAddress":":9998","broadcastAddress":"192.168.1.255:9998","searchTimeout":7,"theme":"light"}`)

@@ -43,6 +43,7 @@ export default function App() {
   const [manual, setManual] = useState(false);
   const [searched, setSearched] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
+  const activeRuns = useRef(new Set<string>());
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(
     null,
   );
@@ -161,6 +162,14 @@ export default function App() {
     action: () => Promise<T>,
     success?: (value: T) => void,
   ) => {
+    const fileAction =
+      key.startsWith("attach:") ||
+      key.startsWith("save:") ||
+      key.startsWith("open:");
+    if (fileAction) {
+      if (activeRuns.current.has(key)) return;
+      activeRuns.current.add(key);
+    }
     setBusy((previous) => new Set(previous).add(key));
     try {
       const result = await action();
@@ -168,6 +177,7 @@ export default function App() {
     } catch (error) {
       notify(friendlyError(error), true);
     } finally {
+      if (fileAction) activeRuns.current.delete(key);
       setBusy((previous) => {
         const next = new Set(previous);
         next.delete(key);
@@ -380,6 +390,9 @@ export default function App() {
           positions={chat.positions}
           obscured={manual || settingsOpen || !!disconnectID}
           busy={busy.has(`send:${selected.ID}`)}
+          attaching={busy.has(`attach:${selected.ID}`)}
+          saving={(messageID) => busy.has(`save:${selected.ID}:${messageID}`)}
+          opening={(messageID) => busy.has(`open:${selected.ID}:${messageID}`)}
           onDraft={(text) => chat.setDraft(selected.ID, text)}
           onSeen={(id) => chat.markSeen(selected.ID, id)}
           onSend={(text) => {
@@ -389,6 +402,18 @@ export default function App() {
               () => api.send(id, text),
               () => chat.clearSent(id, text),
             );
+          }}
+          onAttach={() => {
+            const id = selected.ID;
+            void run(`attach:${id}`, () => api.sendFile(id));
+          }}
+          onSave={(messageID) => {
+            const id = selected.ID;
+            void run(`save:${id}:${messageID}`, () => api.saveFile(messageID));
+          }}
+          onOpen={(messageID) => {
+            const id = selected.ID;
+            void run(`open:${id}:${messageID}`, () => api.openFile(messageID));
           }}
           onBack={() => setSelectedID("")}
           onDisconnect={() => setDisconnectID(selected.ID)}

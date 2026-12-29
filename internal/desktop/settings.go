@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 type Settings struct {
@@ -52,6 +53,19 @@ func (s Settings) validate() error {
 		return fmt.Errorf("время поиска должно быть от 1 до 60 секунд")
 	}
 	return nil
+}
+
+func databasePath(configPath string) string {
+	dir := filepath.Dir(configPath)
+	base := filepath.Base(configPath)
+	if base == "settings.json" {
+		return filepath.Join(dir, "local-sender.db")
+	}
+	name := strings.TrimSuffix(base, filepath.Ext(base))
+	if name == "" {
+		name = "local-sender"
+	}
+	return filepath.Join(dir, name+".db")
 }
 
 func loadSettings(path string) (Settings, error) {

@@ -31,6 +31,9 @@ const (
 	statusAwaitingApproval = "awaiting_approval"
 	statusConnected        = "connected"
 	statusDisconnected     = "disconnected"
+
+	defaultMaxAttachmentBytes = 32 << 20
+	maxMessages               = 1000
 )
 
 var errNotRunning = errors.New("network not running")
@@ -68,11 +71,14 @@ type ConnectionRequest struct {
 }
 
 type Message struct {
-	ID           uint64 `json:"id"`
-	ConnectionID string `json:"connectionID"`
-	Text         string `json:"text"`
-	Outgoing     bool   `json:"outgoing"`
-	Time         string `json:"time"`
+	ID            uint64 `json:"id"`
+	ConnectionID  string `json:"connectionID"`
+	Text          string `json:"text"`
+	Outgoing      bool   `json:"outgoing"`
+	Time          string `json:"time"`
+	FileName      string `json:"fileName"`
+	FileSize      int64  `json:"fileSize"`
+	FileAvailable bool   `json:"fileAvailable"`
 }
 
 type State struct {
@@ -137,14 +143,20 @@ type App struct {
 	nextID      uint64
 	lastError   string
 
-	operations       map[string]operation
-	pendingCancels   map[string]cancelEntry
-	connCancels      map[string]cancelEntry
-	connections      map[string]Connection
-	earlyConnections map[string]Connection
-	devices          []Device
-	tracker          map[uuid.UUID]domain.Device
-	messages         []Message
+	operations         map[string]operation
+	pendingCancels     map[string]cancelEntry
+	connCancels        map[string]cancelEntry
+	connections        map[string]Connection
+	earlyConnections   map[string]Connection
+	devices            []Device
+	tracker            map[uuid.UUID]domain.Device
+	messages           []Message
+	attachments        map[uint64][]byte
+	attachmentPaths    map[uint64]string
+	attachmentBytes    int64
+	maxAttachmentBytes int64
+	dialogs            fileDialogs
+	openFile           func(string) error
 }
 
 func New(path string, emit func(State)) *App {
@@ -152,22 +164,27 @@ func New(path string, emit func(State)) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	hostname, _ := os.Hostname()
 	a := &App{
-		ctx:              ctx,
-		cancel:           cancel,
-		path:             path,
-		dbPath:           filepath.Join(filepath.Dir(path), "local-sender.db"),
-		uniqueID:         uuid.New(),
-		emit:             emit,
-		hostname:         hostname,
-		settings:         settings,
-		operations:       make(map[string]operation),
-		pendingCancels:   make(map[string]cancelEntry),
-		connCancels:      make(map[string]cancelEntry),
-		connections:      make(map[string]Connection),
-		earlyConnections: make(map[string]Connection),
-		devices:          make([]Device, 0),
-		tracker:          make(map[uuid.UUID]domain.Device),
-		messages:         make([]Message, 0),
+		ctx:                ctx,
+		cancel:             cancel,
+		path:               path,
+		dbPath:             databasePath(path),
+		uniqueID:           uuid.New(),
+		emit:               emit,
+		hostname:           hostname,
+		settings:           settings,
+		operations:         make(map[string]operation),
+		pendingCancels:     make(map[string]cancelEntry),
+		connCancels:        make(map[string]cancelEntry),
+		connections:        make(map[string]Connection),
+		earlyConnections:   make(map[string]Connection),
+		devices:            make([]Device, 0),
+		tracker:            make(map[uuid.UUID]domain.Device),
+		messages:           make([]Message, 0),
+		attachments:        make(map[uint64][]byte),
+		attachmentPaths:    make(map[uint64]string),
+		maxAttachmentBytes: defaultMaxAttachmentBytes,
+		dialogs:            wailsFileDialogs{},
+		openFile:           openWithSystemApp,
 	}
 	if err != nil {
 		a.settings = DefaultSettings()
@@ -315,6 +332,9 @@ func (a *App) clearSessionLocked() {
 	a.devices = make([]Device, 0)
 	a.tracker = make(map[uuid.UUID]domain.Device)
 	a.messages = make([]Message, 0)
+	a.attachments = make(map[uint64][]byte)
+	a.attachmentPaths = make(map[uint64]string)
+	a.attachmentBytes = 0
 }
 
 func (a *App) Snapshot() State {
@@ -471,7 +491,16 @@ func (a *App) applyEventLocked(event domain.Event) {
 			delete(a.connCancels, deviceID)
 		}
 	case domain.EventMessageReceived:
-		a.appendMessageLocked(deviceID, event.Text(), false)
+		message := event.Message()
+		if attachment, ok := message.Attachment(); ok {
+			if a.attachmentBytes+int64(attachment.Size()) > a.maxAttachmentBytes {
+				a.lastError = "Превышен лимит хранения вложений. Файл не получен."
+			} else {
+				a.appendAttachmentMessageLocked(deviceID, attachment, false)
+			}
+		} else {
+			a.appendMessageLocked(deviceID, message.Text(), false)
+		}
 	case domain.EventServerError:
 		if event.Err() != nil {
 			a.lastError = event.Err().Error()
@@ -500,9 +529,42 @@ func (a *App) appendMessageLocked(connectionID, text string, outgoing bool) {
 		Outgoing:     outgoing,
 		Time:         time.Now().Format(time.RFC3339Nano),
 	})
-	if len(a.messages) > 1000 {
-		a.messages = slices.Clone(a.messages[len(a.messages)-1000:])
+	a.trimMessagesLocked()
+}
+
+func (a *App) appendAttachmentMessageLocked(connectionID string, attachment domain.Attachment, outgoing bool) uint64 {
+	a.nextID++
+	id := a.nextID
+	a.messages = append(a.messages, Message{
+		ID:           id,
+		ConnectionID: connectionID,
+		Text:         attachment.Name(),
+		Outgoing:     outgoing,
+		Time:         time.Now().Format(time.RFC3339Nano),
+		FileName:     attachment.Name(),
+		FileSize:     int64(attachment.Size()),
+	})
+	if !outgoing {
+		a.attachments[id] = attachment.Data()
+		a.attachmentBytes += int64(attachment.Size())
 	}
+	a.trimMessagesLocked()
+	return id
+}
+
+func (a *App) trimMessagesLocked() {
+	if len(a.messages) <= maxMessages {
+		return
+	}
+	drop := len(a.messages) - maxMessages
+	for _, message := range a.messages[:drop] {
+		if data, ok := a.attachments[message.ID]; ok {
+			delete(a.attachments, message.ID)
+			a.attachmentBytes -= int64(len(data))
+		}
+		delete(a.attachmentPaths, message.ID)
+	}
+	a.messages = slices.Clone(a.messages[drop:])
 }
 
 func (a *App) beginWithTimeout(key string, timeout time.Duration) (*opHandle, error) {

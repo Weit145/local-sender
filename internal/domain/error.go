@@ -17,4 +17,6 @@ var (
 	ErrDatabase             = errors.New("database error")
 	ErrInvalidAddress       = errors.New("invalid address")
 	ErrInvalidMessage       = errors.New("message is blank or too long")
+	ErrInvalidAttachment    = errors.New("invalid attachment")
+	ErrAttachmentTooLarge   = errors.New("attachment too large")
 )

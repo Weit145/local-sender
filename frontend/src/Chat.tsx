@@ -9,13 +9,17 @@ import {
   ArrowDown,
   ArrowLeft,
   Check,
+  Download,
+  ExternalLink,
+  FileText,
   Loader2,
   MessageCircle,
   Monitor,
   MoreVertical,
+  Paperclip,
   Send,
 } from "lucide-react";
-import type { Connection, Message } from "./types";
+import { formatFileSize, type Connection, type Message } from "./types";
 
 export const statusNames = {
   connecting: "Подключаемся",
@@ -123,9 +127,15 @@ export function ChatPanel({
   positions,
   obscured,
   busy,
+  attaching,
+  saving,
+  opening,
   onDraft,
   onSeen,
   onSend,
+  onAttach,
+  onSave,
+  onOpen,
   onBack,
   onDisconnect,
 }: {
@@ -136,9 +146,15 @@ export function ChatPanel({
   positions: RefObject<Record<string, { top: number; bottom: boolean }>>;
   obscured: boolean;
   busy: boolean;
+  attaching: boolean;
+  saving: (id: number) => boolean;
+  opening: (id: number) => boolean;
   onDraft: (text: string) => void;
   onSeen: (id: number) => void;
   onSend: (text: string) => void;
+  onAttach: () => void;
+  onSave: (id: number) => void;
+  onOpen: (id: number) => void;
   onBack: () => void;
   onDisconnect: () => void;
 }) {
@@ -320,24 +336,91 @@ export function ChatPanel({
               </p>
             </div>
           )}
-          {messages.map((message) => (
-            <div
-              className={`message-row ${message.outgoing ? "outgoing" : ""}`}
-              key={message.id}
-              data-message-id={message.id}
-              data-incoming={!message.outgoing ? message.id : undefined}
-            >
-              <div className="message-bubble">
-                <p>{message.text}</p>
-                <span className="message-meta">
-                  <time>{timeLabel(message.time)}</time>
-                  {message.outgoing && (
-                    <Check size={13} aria-label="Передано сетевому писателю" />
+          {messages.map((message) => {
+            const fileName = message.fileName ?? "";
+            const file = fileName !== "";
+            const openable = message.fileAvailable === true;
+            const savingFile = saving(message.id);
+            const openingFile = opening(message.id);
+            return (
+              <div
+                className={`message-row ${message.outgoing ? "outgoing" : ""}`}
+                key={message.id}
+                data-message-id={message.id}
+                data-incoming={!message.outgoing ? message.id : undefined}
+              >
+                <div className={`message-bubble${file ? " file-bubble" : ""}`}>
+                  {file ? (
+                    <div className="file-message">
+                      <span className="file-icon">
+                        <FileText size={19} aria-hidden="true" />
+                      </span>
+                      <span className="file-info">
+                        {openable ? (
+                          <button
+                            type="button"
+                            className="file-name"
+                            title={`Открыть файл ${fileName}`}
+                            disabled={openingFile}
+                            onClick={() => onOpen(message.id)}
+                          >
+                            <strong title={fileName}>{fileName}</strong>
+                          </button>
+                        ) : (
+                          <strong title={fileName}>{fileName}</strong>
+                        )}
+                        <small>{formatFileSize(message.fileSize ?? 0)}</small>
+                      </span>
+                      {openable ? (
+                        <button
+                          type="button"
+                          className="file-save"
+                          aria-label={`Открыть файл ${fileName}`}
+                          disabled={openingFile}
+                          onClick={() => onOpen(message.id)}
+                        >
+                          {openingFile ? (
+                            <Loader2 size={14} className="spin" />
+                          ) : (
+                            <ExternalLink size={14} aria-hidden="true" />
+                          )}
+                          Открыть
+                        </button>
+                      ) : (
+                        !message.outgoing && (
+                          <button
+                            type="button"
+                            className="file-save"
+                            aria-label={`Сохранить файл ${fileName}`}
+                            disabled={savingFile}
+                            onClick={() => onSave(message.id)}
+                          >
+                            {savingFile ? (
+                              <Loader2 size={14} className="spin" />
+                            ) : (
+                              <Download size={14} aria-hidden="true" />
+                            )}
+                            Сохранить
+                          </button>
+                        )
+                      )}
+                    </div>
+                  ) : (
+                    <p>{message.text}</p>
                   )}
-                </span>
+                  <span className="message-meta">
+                    <time>{timeLabel(message.time)}</time>
+                    {message.outgoing && (
+                      <Check
+                        size={13}
+                        aria-label="Передано сетевому писателю"
+                      />
+                    )}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         {away && (
           <button
@@ -361,10 +444,24 @@ export function ChatPanel({
             onSend(draft);
         }}
       >
+        <button
+          type="button"
+          className="attach-button"
+          aria-label="Прикрепить файл (до 10 МиБ)"
+          title="Прикрепить файл до 10 МиБ"
+          disabled={attaching || connection.Status !== "connected"}
+          onClick={onAttach}
+        >
+          {attaching ? (
+            <Loader2 size={20} className="spin" />
+          ) : (
+            <Paperclip size={20} aria-hidden="true" />
+          )}
+        </button>
         <textarea
           ref={composer}
           rows={1}
-          title="Enter — новая строка, Ctrl+Enter — отправить"
+          title="Enter — отправить, Shift+Enter — новая строка"
           aria-label="Сообщение"
           placeholder={
             connection.Status === "connected"
@@ -378,7 +475,7 @@ export function ChatPanel({
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&
-              (e.ctrlKey || e.metaKey) &&
+              !e.shiftKey &&
               !e.nativeEvent.isComposing
             ) {
               e.preventDefault();

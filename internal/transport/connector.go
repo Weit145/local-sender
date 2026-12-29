@@ -108,28 +108,46 @@ func exchangeTCP(ctx context.Context, cancel context.CancelFunc, conn net.Conn, 
 	return err
 }
 
-// JSON может кодировать каждый символ как \uXXXX. Остальное — ID и поля объекта.
-const maxFrameSize = 6*domain.MaxMessageRunes + 128
+// Base64 adds a third, JSON can encode each name rune as \uXXXX.
+const maxFrameSize = (domain.MaxAttachmentSize+2)/3*4 + 8*domain.MaxAttachmentNameRunes + 1024
+
+func readFrame(reader *bufio.Reader) ([]byte, error) {
+	var frame []byte
+	for {
+		part, err := reader.ReadSlice('\n')
+		if len(frame)+len(part) > maxFrameSize {
+			return nil, bufio.ErrBufferFull
+		}
+		frame = append(frame, part...)
+		if err == nil {
+			return frame, nil
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if errors.Is(err, io.EOF) && len(frame) > 0 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return nil, err
+	}
+}
 
 func readTCP(ctx context.Context, source io.Reader, recv chan<- dto.MessageDTO) error {
-	reader := bufio.NewReaderSize(source, maxFrameSize)
+	reader := bufio.NewReader(source)
 	for {
-		text, err := reader.ReadSlice('\n')
+		text, err := readFrame(reader)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err != nil {
-			if err == io.EOF && len(text) > 0 {
-				return io.ErrUnexpectedEOF
-			}
 			return err
 		}
 		var msg dto.MessageDTO
 		if err := json.Unmarshal(text, &msg); err != nil {
 			return err
 		}
-		if msg.ID == uuid.Nil() || domain.ValidateMessage(msg.Text) != nil {
-			return domain.ErrInvalidMessage
+		if err := msg.Validate(); err != nil {
+			return err
 		}
 		select {
 		case recv <- msg:

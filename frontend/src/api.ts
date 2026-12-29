@@ -16,6 +16,9 @@ export const api = {
   reject: (id: string) => call<void>("Reject", id),
   disconnect: (id: string) => call<void>("Disconnect", id),
   send: (id: string, text: string) => call<void>("Send", id, text),
+  sendFile: (connectionID: string) => call<void>("SendFile", connectionID),
+  saveFile: (messageID: number) => call<void>("SaveFile", messageID),
+  openFile: (messageID: number) => call<void>("OpenFile", messageID),
   saveSettings: (settings: Settings) => call<void>("SaveSettings", settings),
   subscribe: (callback: (state: State) => void) =>
     Events.On("sender:state", (event) => callback(event.data as State)),

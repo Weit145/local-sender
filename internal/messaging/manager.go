@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/Weit145/local-sender/internal/domain"
+	"github.com/Weit145/local-sender/internal/messaging/dto"
 	"github.com/Weit145/local-sender/internal/transport"
 )
 
@@ -145,7 +146,12 @@ func (m *ConnectManager) watchConnect(
 				recv = nil
 				continue
 			}
-			event := domain.NewEventMessageReceived(domain.FromMessage(msg.ID, conect.Device, msg.Text, false, time.Now()))
+			message, parseErr := dto.DomainFromDTO(msg, conect.Device, false, time.Now())
+			if parseErr != nil {
+				conect.Close()
+				return
+			}
+			event := domain.NewEventMessageReceived(message)
 			if err := m.publish(ctx, event); err != nil {
 				conect.Close()
 				return

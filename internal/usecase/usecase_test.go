@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -31,10 +32,11 @@ type fakeMessager struct {
 	connectCalls  int
 	connectDevice domain.Device
 
-	sendErr    error
-	sendCalls  int
-	sendDevice domain.Device
-	sendText   string
+	sendErr     error
+	sendCalls   int
+	sendDevice  domain.Device
+	sendText    string
+	sendMessage domain.Message
 
 	acceptErr    error
 	acceptCalls  int
@@ -75,6 +77,7 @@ func (m *fakeMessager) SendMessage(_ context.Context, device domain.Device, msg 
 	m.sendCalls++
 	m.sendDevice = device
 	m.sendText = msg.Text()
+	m.sendMessage = msg
 	return m.sendErr
 }
 
@@ -499,6 +502,60 @@ func TestSendMessage(t *testing.T) {
 		}
 		if len(repo.messages) != 0 {
 			t.Errorf("repo.CreateMessage calls = %d, want 0", len(repo.messages))
+		}
+	})
+}
+
+func TestSendFile(t *testing.T) {
+	t.Parallel()
+	device := domain.NewDevice(uuid.New(), "192.168.1.10:8080")
+
+	t.Run("rejects invalid name and too large data", func(t *testing.T) {
+		t.Parallel()
+		u, m, _, repo := newTestUsecase()
+		if err := u.SendFile(t.Context(), device, "../evil", []byte("x")); !errors.Is(err, domain.ErrInvalidAttachment) {
+			t.Fatalf("invalid name error = %v, want %v", err, domain.ErrInvalidAttachment)
+		}
+		if err := u.SendFile(t.Context(), device, "big.bin", make([]byte, domain.MaxAttachmentSize+1)); !errors.Is(err, domain.ErrAttachmentTooLarge) {
+			t.Fatalf("oversized error = %v, want %v", err, domain.ErrAttachmentTooLarge)
+		}
+		if m.sendCalls != 0 || len(repo.messages) != 0 {
+			t.Fatalf("send calls = %d, messages = %d; want 0", m.sendCalls, len(repo.messages))
+		}
+	})
+
+	t.Run("sends and saves attachment", func(t *testing.T) {
+		t.Parallel()
+		u, m, _, repo := newTestUsecase()
+		data := []byte{0, 1, 2, 255}
+		if err := u.SendFile(t.Context(), device, "photo.png", data); err != nil {
+			t.Fatalf("SendFile: %v", err)
+		}
+		if m.sendCalls != 1 {
+			t.Fatalf("con.SendMessage calls = %d, want 1", m.sendCalls)
+		}
+		attachment, ok := m.sendMessage.Attachment()
+		if !ok || attachment.Name() != "photo.png" || !bytes.Equal(attachment.Data(), data) {
+			t.Fatalf("sent attachment = %+v, %v", attachment, ok)
+		}
+		if m.sendMessage.Text() != "photo.png" {
+			t.Fatalf("sent message text = %q, want file name", m.sendMessage.Text())
+		}
+		if len(repo.messages) != 1 || repo.messages[0].Text() != "photo.png" {
+			t.Fatalf("saved messages = %+v", repo.messages)
+		}
+	})
+
+	t.Run("does not save when send fails", func(t *testing.T) {
+		t.Parallel()
+		u, m, _, repo := newTestUsecase()
+		errBoom := errors.New("send failed")
+		m.sendErr = errBoom
+		if err := u.SendFile(t.Context(), device, "file.bin", []byte("x")); !errors.Is(err, errBoom) {
+			t.Fatalf("SendFile error = %v, want %v", err, errBoom)
+		}
+		if len(repo.messages) != 0 {
+			t.Fatalf("repo messages = %d, want 0", len(repo.messages))
 		}
 	})
 }

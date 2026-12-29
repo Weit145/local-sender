@@ -40,6 +40,16 @@ func ensureSchema(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
+const sqlitePragmas = "_busy_timeout=5000&_journal_mode=WAL&_synchronous=NORMAL"
+
+func dataSourceName(addr string) string {
+	separator := "?"
+	if strings.Contains(addr, "?") {
+		separator = "&"
+	}
+	return addr + separator + sqlitePragmas
+}
+
 type Repository struct {
 	db        *sql.DB
 	ctxGetter *trmsql.CtxGetter
@@ -50,7 +60,7 @@ func NewRepository(ctx context.Context, addr string) (*Repository, error) {
 		return nil, domain.ErrValidation
 	}
 
-	db, err := sql.Open("sqlite", addr)
+	db, err := sql.Open("sqlite", dataSourceName(addr))
 	if err != nil {
 		return nil, domain.ErrDatabase
 	}

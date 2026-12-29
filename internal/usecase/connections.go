@@ -43,6 +43,18 @@ func (u *Usecase) SendMessage(ctx context.Context, device domain.Device, text st
 	return u.repo.CreateMessage(ctx, msg)
 }
 
+func (u *Usecase) SendFile(ctx context.Context, device domain.Device, name string, data []byte) error {
+	attachment, err := domain.NewAttachment(name, data)
+	if err != nil {
+		return err
+	}
+	msg := domain.NewAttachmentMessage(device, attachment, true)
+	if err := u.con.SendMessage(ctx, device, msg); err != nil {
+		return err
+	}
+	return u.repo.CreateMessage(ctx, msg)
+}
+
 func (u *Usecase) ensureDevice(ctx context.Context, device domain.Device) error {
 	if _, err := u.repo.GetDeviceByID(ctx, device.Id()); err == nil {
 		return nil

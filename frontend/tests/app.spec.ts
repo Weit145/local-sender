@@ -102,7 +102,9 @@ test("two real instances discover, reject, accept, exchange messages and disconn
       .getByRole("button", { name: "Найти устройства", exact: true })
       .click();
     await expect(
-      page.getByText("127.0.0.1:19461", { exact: true }),
+      page
+        .locator(".device-card")
+        .getByText("127.0.0.1:19461", { exact: true }),
     ).toBeVisible();
     await page.screenshot({ path: "test-results/chat-discovery.png" });
     await page
@@ -126,7 +128,9 @@ test("two real instances discover, reject, accept, exchange messages and disconn
       .getByRole("button", { name: "Найти устройства", exact: true })
       .click();
     await expect(
-      page.getByText("127.0.0.1:19461", { exact: true }),
+      page
+        .locator(".device-card")
+        .getByText("127.0.0.1:19461", { exact: true }),
     ).toBeVisible();
     await page
       .getByRole("button", { name: "Подключиться", exact: true })
@@ -310,22 +314,14 @@ test("drafts, unread, scroll and generation reset", async ({
       "Черновик второго чата",
     );
 
-    await input.evaluate((element) => {
-      const clipboardData = new DataTransfer();
-      clipboardData.setData("text/plain", "Первая строка\nВторая строка");
-      element.dispatchEvent(
-        new ClipboardEvent("paste", {
-          clipboardData,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    });
-    await expect(input).toHaveValue("Первая строка Вторая строка");
+    const multiline = "  Первая строка\n\n  Вторая строка";
+    await input.fill(multiline);
     await input.press("Enter");
+    await expect(input).toHaveValue(multiline + "\n");
+    await input.press("Control+Enter");
     await expect(input).toHaveValue("");
-    await expect(third.locator(".message-bubble").last()).toContainText(
-      "Первая строка Вторая строка",
+    await expect(third.locator(".message-bubble p").last()).toHaveText(
+      /^  Первая строка\n\n  Вторая строка\n$/,
     );
 
     // Incoming in a different chat is unread until the chat is displayed and focused.
@@ -394,7 +390,13 @@ test("drafts, unread, scroll and generation reset", async ({
     await expect(input).toBeInViewport();
     await expect(page.locator(".message-bubble").last()).toBeInViewport();
     await page.screenshot({ path: "test-results/chat-compact.png" });
+    await expect(select(19461)).toHaveAttribute("aria-pressed", "true");
+    await select(19462).click();
+    await expect(input).toHaveValue("");
+    await select(19461).click();
+    await expect(input).toHaveValue("Черновик первого чата");
     await page.setViewportSize({ width: 560, height: 640 });
+    await expect(page.locator(".home")).toBeHidden();
     await expect(page.locator(".chat-panel")).toBeVisible();
     await expect(input).toBeInViewport();
     await expect(page.locator(".message-bubble").last()).toBeInViewport();

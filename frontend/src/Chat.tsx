@@ -15,7 +15,7 @@ import {
   MoreVertical,
   Send,
 } from "lucide-react";
-import { host, type Connection, type Message } from "./types";
+import type { Connection, Message } from "./types";
 
 export const statusNames = {
   connecting: "Подключаемся",
@@ -47,7 +47,13 @@ export function ConnectionList({
   onSelect: (id: string) => void;
 }) {
   const last = new Map<string, Message>();
-  for (const message of messages) last.set(message.connectionID, message);
+  const unreadCounts = new Map<string, number>();
+  for (const message of messages) {
+    const id = message.connectionID;
+    last.set(id, message);
+    if (!message.outgoing && message.id > (seen[id] ?? 0))
+      unreadCounts.set(id, (unreadCounts.get(id) ?? 0) + 1);
+  }
   const chats = connections
     .map((connection, index) => ({
       connection,
@@ -61,12 +67,7 @@ export function ConnectionList({
   return (
     <div className="connection-list">
       {chats.map(({ connection, last }) => {
-        const unread = messages.filter(
-          (m) =>
-            m.connectionID === connection.ID &&
-            !m.outgoing &&
-            m.id > (seen[connection.ID] ?? 0),
-        ).length;
+        const unread = unreadCounts.get(connection.ID) ?? 0;
         return (
           <button
             key={connection.ID}
@@ -84,7 +85,9 @@ export function ConnectionList({
               />
             </span>
             <span className="conversation-body">
-              <strong>{host(connection.Address)}</strong>
+              <strong className="mono" title={connection.Address}>
+                {connection.Address}
+              </strong>
               <small>
                 {last
                   ? `${last.outgoing ? "Вы: " : ""}${last.text}`
@@ -140,11 +143,22 @@ export function ChatPanel({
   onDisconnect: () => void;
 }) {
   const history = useRef<HTMLDivElement>(null);
-  const composer = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const atBottom = useRef(true);
+  function resizeComposer() {
+    const field = composer.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight + 2}px`;
+  }
+  useLayoutEffect(() => {
+    resizeComposer();
+    const root = history.current;
+    if (root && atBottom.current) root.scrollTop = root.scrollHeight;
+  }, [draft]);
   useEffect(() => {
     if (!obscured) composer.current?.focus({ preventScroll: true });
   }, [obscured]);
-  const atBottom = useRef(true);
   const [away, setAway] = useState(false);
   const [menu, setMenu] = useState(false);
   const unread = messages.filter((m) => !m.outgoing && m.id > seen).length;
@@ -201,6 +215,7 @@ export function ChatPanel({
   useEffect(() => {
     const update = () => markVisible.current();
     const resize = () => {
+      resizeComposer();
       const root = history.current;
       if (!root) return;
       if (atBottom.current) root.scrollTop = root.scrollHeight;
@@ -248,13 +263,14 @@ export function ChatPanel({
           <Monitor size={21} />
         </span>
         <div className="chat-heading">
-          <h2>{host(connection.Address)}</h2>
+          <h2 className="mono" title={connection.Address}>
+            {connection.Address}
+          </h2>
           <p>
             <span
               className={`status-dot ${connection.Status === "connected" ? "" : "offline"}`}
             />
-            {statusNames[connection.Status]}{" "}
-            <span className="address-port">· {connection.Address}</span>
+            {statusNames[connection.Status]}
           </p>
         </div>
         <details
@@ -342,11 +358,13 @@ export function ChatPanel({
         onSubmit={(e) => {
           e.preventDefault();
           if (draft.trim() && !busy && connection.Status === "connected")
-            onSend(draft.trim());
+            onSend(draft);
         }}
       >
-        <input
+        <textarea
           ref={composer}
+          rows={1}
+          title="Enter — новая строка, Ctrl+Enter — отправить"
           aria-label="Сообщение"
           placeholder={
             connection.Status === "connected"
@@ -357,19 +375,14 @@ export function ChatPanel({
           maxLength={16000}
           disabled={connection.Status !== "connected"}
           onChange={(e) => onDraft(e.target.value)}
-          onPaste={(e) => {
-            const text = e.clipboardData.getData("text");
-            if (/[\r\n]/.test(text)) {
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              (e.ctrlKey || e.metaKey) &&
+              !e.nativeEvent.isComposing
+            ) {
               e.preventDefault();
-              const input = e.currentTarget;
-              const start = input.selectionStart ?? draft.length;
-              const end = input.selectionEnd ?? start;
-              const value = (
-                draft.slice(0, start) +
-                text.replace(/[\r\n]+/g, " ") +
-                draft.slice(end)
-              ).slice(0, 16000);
-              onDraft(value);
+              if (!e.repeat) e.currentTarget.form?.requestSubmit();
             }
           }}
         />

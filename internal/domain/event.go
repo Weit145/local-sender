@@ -11,35 +11,29 @@ const (
 )
 
 type Event struct {
-	types  EventType
-	device Device
-	text   string
-	err    error
+	types   EventType
+	device  Device
+	message Message
+	err     error
 }
 
-func (e *Event) Type() EventType { return e.types }
-func (e *Event) Device() Device  { return e.device }
-func (e *Event) Text() string    { return e.text }
-func (e *Event) Err() error      { return e.err }
+func (e *Event) Type() EventType  { return e.types }
+func (e *Event) Device() Device   { return e.device }
+func (e *Event) Text() string     { return e.message.Text() }
+func (e *Event) Message() Message { return e.message }
+func (e *Event) Err() error       { return e.err }
 
-func NewEventMessageReceived(
-	device Device,
-	text string,
-) Event {
+func NewEventMessageReceived(msg Message) Event {
 	return Event{
-		types:  EventMessageReceived,
-		device: device,
-		text:   text,
+		types:   EventMessageReceived,
+		device:  msg.Device(),
+		message: msg,
 	}
 }
 
-func NewEventMessageReceivedErr(device Device, text string, err error) Event {
-	return Event{
-		types:  EventMessageReceived,
-		device: device,
-		text:   text,
-		err:    err,
-	}
+func (e Event) WithError(err error) Event {
+	e.err = err
+	return e
 }
 
 func NewEventConnectionClosed(

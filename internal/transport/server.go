@@ -1,7 +1,6 @@
 package transport
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -82,7 +81,7 @@ func (c *Connector) serverConnect(ctx context.Context, conn net.Conn, connection
 	stop := watchConnection(ctx, conn, connection)
 	defer stop()
 	sessionCtx, cancel := context.WithCancel(ctx)
-	readDone := startReader(sessionCtx, conn, bufio.NewReader(conn), connection)
+	readDone := startReader(sessionCtx, conn, connection)
 	defer func() {
 		cancel()
 		conn.Close()

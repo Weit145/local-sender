@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -285,19 +284,20 @@ func TestTwoAppsDiscoverAcceptExchangeAndDisconnect(t *testing.T) {
 			len(stateB.Requests) == 0
 	})
 
-	if err := appA.Send(connection.ID, "привет"); err != nil {
+	const text = "  привет\n\n  вторая строка\n"
+	if err := appA.Send(connection.ID, text); err != nil {
 		t.Fatalf("Send from A: %v", err)
 	}
 	waitFor(t, 2*time.Second, "message on B", func() bool {
 		for _, message := range appB.Snapshot().Messages {
-			if message.ConnectionID == request.ID && !message.Outgoing && strings.TrimSpace(message.Text) == "привет" {
+			if message.ConnectionID == request.ID && !message.Outgoing && message.Text == text {
 				return true
 			}
 		}
 		return false
 	})
 	stateA := appA.Snapshot()
-	if !hasMessage(stateA.Messages, connection.ID, "привет", true) {
+	if !hasMessage(stateA.Messages, connection.ID, text, true) {
 		t.Fatalf("outgoing message missing on A: %+v", stateA.Messages)
 	}
 
@@ -306,7 +306,7 @@ func TestTwoAppsDiscoverAcceptExchangeAndDisconnect(t *testing.T) {
 	}
 	waitFor(t, 2*time.Second, "message on A", func() bool {
 		for _, message := range appA.Snapshot().Messages {
-			if message.ConnectionID == connection.ID && !message.Outgoing && strings.TrimSpace(message.Text) == "ответ" {
+			if message.ConnectionID == connection.ID && !message.Outgoing && message.Text == "ответ" {
 				return true
 			}
 		}
@@ -372,7 +372,7 @@ func connectionStatus(connections []Connection, id string) string {
 
 func hasMessage(messages []Message, connectionID, text string, outgoing bool) bool {
 	for _, message := range messages {
-		if message.ConnectionID == connectionID && message.Outgoing == outgoing && strings.TrimSpace(message.Text) == text {
+		if message.ConnectionID == connectionID && message.Outgoing == outgoing && message.Text == text {
 			return true
 		}
 	}

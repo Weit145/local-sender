@@ -16,5 +16,5 @@ var (
 	ErrValidation           = errors.New("validation failed")
 	ErrDatabase             = errors.New("database error")
 	ErrInvalidAddress       = errors.New("invalid address")
-	ErrInvalidMessage       = errors.New("message must be a non-empty single line")
+	ErrInvalidMessage       = errors.New("message is blank or too long")
 )

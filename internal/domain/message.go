@@ -1,7 +1,9 @@
 package domain
 
 import (
+	"strings"
 	"time"
+	"unicode/utf8"
 	"uuid"
 )
 
@@ -45,6 +47,11 @@ func FromMessage(
 	}
 }
 
+const MaxMessageRunes = 16000
+
 func ValidateMessage(text string) error {
+	if strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > MaxMessageRunes {
+		return ErrInvalidMessage
+	}
 	return nil
 }

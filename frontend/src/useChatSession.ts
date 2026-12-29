@@ -19,7 +19,7 @@ export function useChatSession(generation: number) {
   }, []);
   const clearSent = useCallback((id: string, sent: string) => {
     setDrafts((previous) =>
-      previous[id]?.trim() === sent ? { ...previous, [id]: "" } : previous,
+      previous[id] === sent ? { ...previous, [id]: "" } : previous,
     );
   }, []);
   const markSeen = useCallback((id: string, messageID: number) => {

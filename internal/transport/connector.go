@@ -10,6 +10,7 @@ import (
 	"sync"
 	"uuid"
 
+	"github.com/Weit145/local-sender/internal/domain"
 	"github.com/Weit145/local-sender/internal/messaging/dto"
 )
 
@@ -49,7 +50,7 @@ func (c *Connector) removeConnect(conn *Connection) {
 
 func (c *Connector) connectTCP(ctx context.Context, conn net.Conn, reader *bufio.Reader, connection *Connection) error {
 	sessionCtx, cancel := context.WithCancel(ctx)
-	readDone := startReader(sessionCtx, conn, reader, connection)
+	readDone := startReader(sessionCtx, reader, connection)
 	return exchangeTCP(sessionCtx, cancel, conn, connection, readDone)
 }
 
@@ -67,10 +68,10 @@ func watchConnection(ctx context.Context, conn net.Conn, connection *Connection)
 	return func() { close(done) }
 }
 
-func startReader(ctx context.Context, conn net.Conn, reader *bufio.Reader, connection *Connection) <-chan error {
+func startReader(ctx context.Context, reader io.Reader, connection *Connection) <-chan error {
 	done := make(chan error, 1)
 	go func() {
-		done <- readTCP(ctx, conn, reader, connection.Transport.Recv)
+		done <- readTCP(ctx, reader, connection.Transport.Recv)
 		close(done)
 	}()
 	return done
@@ -107,32 +108,39 @@ func exchangeTCP(ctx context.Context, cancel context.CancelFunc, conn net.Conn, 
 	return err
 }
 
-func readTCP(ctx context.Context, conn net.Conn, reader *bufio.Reader, recv chan<- dto.MessageDTO) error {
+// JSON может кодировать каждый символ как \uXXXX. Остальное — ID и поля объекта.
+const maxFrameSize = 6*domain.MaxMessageRunes + 128
+
+func readTCP(ctx context.Context, source io.Reader, recv chan<- dto.MessageDTO) error {
+	reader := bufio.NewReaderSize(source, maxFrameSize)
 	for {
-		text, err := reader.ReadBytes('\n')
+		text, err := reader.ReadSlice('\n')
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if err != nil {
+			if err == io.EOF && len(text) > 0 {
+				return io.ErrUnexpectedEOF
+			}
+			return err
+		}
 		var msg dto.MessageDTO
-
 		if err := json.Unmarshal(text, &msg); err != nil {
 			return err
 		}
-
-		if len(text) > 0 {
-			select {
-			case recv <- msg:
-			case <-ctx.Done():
-				return ctx.Err()
-			}
+		if msg.ID == uuid.Nil() || domain.ValidateMessage(msg.Text) != nil {
+			return domain.ErrInvalidMessage
 		}
-		if err != nil {
-			return err
+		select {
+		case recv <- msg:
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
 }
 
 func writeTCP(ctx context.Context, conn net.Conn, send <-chan dto.MessageDTO) error {
+	encoder := json.NewEncoder(conn)
 	for {
 		select {
 		case <-ctx.Done():
@@ -141,7 +149,6 @@ func writeTCP(ctx context.Context, conn net.Conn, send <-chan dto.MessageDTO) er
 			if !ok {
 				return nil
 			}
-			encoder := json.NewEncoder(conn)
 			if err := encoder.Encode(msg); err != nil {
 				return err
 			}

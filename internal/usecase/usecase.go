@@ -55,14 +55,10 @@ func (u *Usecase) pumpEvents(ctx context.Context) {
 				return
 			}
 			if event.Type() == domain.EventMessageReceived {
-				device := event.Device()
-				if err := u.ensureDevice(ctx, device); err != nil {
-					event = domain.NewEventMessageReceivedErr(device, event.Text(), err)
-				} else {
-					msg := domain.NewMessage(device, event.Text(), false)
-					if err := u.repo.CreateMessage(ctx, msg); err != nil {
-						event = domain.NewEventMessageReceivedErr(device, event.Text(), err)
-					}
+				if err := u.ensureDevice(ctx, event.Device()); err != nil {
+					event = event.WithError(err)
+				} else if err := u.repo.CreateMessage(ctx, event.Message()); err != nil {
+					event = event.WithError(err)
 				}
 			}
 			select {

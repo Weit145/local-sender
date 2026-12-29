@@ -1,27 +1,33 @@
 import type { ReactNode } from "react";
-import { Wifi } from "lucide-react";
+import { Loader2, Plus, Wifi } from "lucide-react";
 import type { Device, State } from "./types";
 export function DiscoveryPanel({
   state,
   localIP,
   setLocalIP,
   searched,
-  busy,
+  canSearch,
+  onSearch,
+  onManual,
   deviceCard,
 }: {
   state: State;
   localIP: string;
   setLocalIP: (ip: string) => void;
   searched: boolean;
-  busy: Set<string>;
+  canSearch: boolean;
+  onSearch: () => void;
+  onManual: () => void;
   deviceCard: (device: Device) => ReactNode;
 }) {
   return (
     <section className="discovery-section" aria-label="Поиск устройств">
       <div className="discovery-toolbar">
+        <h2>Локальная сеть</h2>
         <div className="interface-picker">
-          <Wifi size={17} />
+          <Wifi size={18} aria-hidden="true" />
           <select
+            className="mono"
             aria-label="Сетевой интерфейс"
             value={localIP}
             onChange={(event) => setLocalIP(event.target.value)}
@@ -37,22 +43,39 @@ export function DiscoveryPanel({
             ))}
           </select>
         </div>
+        <div className="discovery-actions">
+          <button
+            className="button primary"
+            disabled={!state.searching && !canSearch}
+            onClick={onSearch}
+          >
+            {state.searching ? (
+              <>
+                <Loader2 size={16} className="spin" />
+                Остановить поиск
+              </>
+            ) : (
+              "Найти устройства"
+            )}
+          </button>
+          <button className="button secondary" onClick={onManual}>
+            <Plus size={16} aria-hidden="true" />
+            По IP-адресу
+          </button>
+        </div>
       </div>
       {state.searching && (
         <div className="search-progress" role="status">
-          <span />
           Ищем устройства в вашей сети…
         </div>
       )}
-      {state.devices.length > 0 ? (
+      {state.devices.length > 0 && (
         <div className="device-grid">{state.devices.map(deviceCard)}</div>
-      ) : (
-        <p className="discovery-empty">
-          {state.searching
-            ? "Ищем устройства…"
-            : searched
-              ? "Устройства не найдены."
-              : "Нажмите +, чтобы найти устройства"}
+      )}
+      {!state.searching && searched && !state.devices.length && (
+        <p className="discovery-empty" role="status">
+          Устройства не найдены. Проверьте, что оба устройства в одной сети и на
+          них открыт Local Sender.
         </p>
       )}
     </section>

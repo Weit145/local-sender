@@ -79,10 +79,7 @@ func (m *ConnectManager) SendMessage(ctx context.Context, device domain.Device, 
 		return ctx.Err()
 	case <-conect.Lifecycle.Done:
 		return errors.Join(domain.ErrConnectDone, conect.Err)
-	case conect.Transport.Send <- dto.MessageDTO{
-		ID:   msg.Id(),
-		Text: msg.Text(),
-	}:
+	case conect.Transport.Send <- dto.DomainToDTO(msg):
 		return nil
 	}
 }

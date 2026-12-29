@@ -41,7 +41,6 @@
   --toast-text: #e4f1e8;
   --warning-bg: #22301f;
   --warning-text: #d7e8c8;
-  --selected-meta: rgba(4, 20, 11, 0.75);
 }
 * {
   box-sizing: border-box;
@@ -56,6 +55,7 @@ body {
 }
 button,
 input,
+textarea,
 select {
   font: inherit;
   color: inherit;
@@ -102,7 +102,8 @@ select:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--muted);
 }
 svg {
@@ -146,35 +147,45 @@ button svg {
 }
 .app-shell {
   display: flex;
-  flex-direction: column;
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
 }
 .home {
-  flex: 1;
-  width: 100%;
+  width: clamp(354px, 33vw, 430px);
   min-width: 0;
   min-height: 0;
   height: 100%;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 0 14px 18px;
-  background: var(--bg);
+  gap: 16px;
+  padding: 0 16px 18px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  scroll-padding-top: 68px;
+}
+.home > * {
+  flex-shrink: 0;
+}
+.home-topbar h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
 }
 .home-topbar {
   position: sticky;
   top: 0;
   z-index: 2;
   flex-shrink: 0;
-  height: 50px;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--bg);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 .home-status {
   display: flex;
@@ -188,9 +199,39 @@ button svg {
   color: var(--muted);
   font-size: 12px;
 }
-.home-manual {
-  align-self: center;
-  padding: 6px 4px;
+.chat-placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+.chat-placeholder h2 {
+  font-size: 21px;
+}
+.chat-placeholder p {
+  max-width: 38ch;
+  color: var(--subtle);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.signal {
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  margin-bottom: 32px;
+  color: var(--accent);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  box-shadow:
+    0 0 0 12px var(--surface-soft),
+    0 0 0 13px var(--border-strong),
+    0 0 0 26px var(--surface),
+    0 0 0 27px var(--border);
 }
 .icon-button {
   border: 0;
@@ -277,11 +318,8 @@ button svg {
   background: var(--surface-hover);
 }
 .conversation.selected {
-  background: var(--accent);
-  color: var(--accent-text);
-}
-.conversation.selected:hover {
-  background: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-hover);
 }
 .conversation-avatar {
   position: relative;
@@ -318,9 +356,6 @@ button svg {
   bottom: 2px;
   box-shadow: 0 0 0 2px var(--bg);
 }
-.conversation.selected .conversation-avatar i {
-  box-shadow: 0 0 0 2px var(--accent);
-}
 .status-dot {
   display: inline-block;
   width: 8px;
@@ -355,7 +390,7 @@ button svg {
 .conversation.selected .conversation-body small,
 .conversation.selected .connection-state,
 .conversation.selected .conversation-meta time {
-  color: var(--selected-meta);
+  color: var(--subtle);
 }
 .connection-state {
   display: none;
@@ -385,9 +420,11 @@ button svg {
   font-weight: 650;
   min-width: 18px;
 }
-.conversation.selected .unread-pill {
-  background: var(--accent-text);
-  color: var(--accent);
+.chat-placeholder,
+.chat-panel {
+  background-color: var(--chat-bg);
+  background-image: radial-gradient(var(--chat-pattern) 1px, transparent 1.5px);
+  background-size: 18px 18px;
 }
 .chat-panel {
   display: flex;
@@ -396,20 +433,9 @@ button svg {
   flex: 1;
   height: 100%;
   min-width: 0;
-  background-color: var(--chat-bg);
-  background-image:
-    radial-gradient(
-      circle at 1px 1px,
-      var(--chat-pattern) 1.3px,
-      transparent 0
-    ),
-    radial-gradient(circle at 11px 13px, var(--chat-pattern) 1px, transparent 0);
-  background-size:
-    22px 22px,
-    34px 34px;
 }
 .chat-header {
-  height: 52px;
+  height: 60px;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -443,7 +469,6 @@ button svg {
   margin-top: 2px;
   min-width: 0;
 }
-.address-port,
 .mono {
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
@@ -571,17 +596,21 @@ button svg {
   align-items: center;
   padding: 8px 12px 4px;
 }
-.composer input {
+.composer textarea {
   flex: 1;
   width: 0;
-  height: 40px;
+  min-width: 0;
+  line-height: 20px;
+  max-height: 120px;
+  resize: none;
+  outline: none;
   background: var(--surface);
   padding: 9px 14px;
   border-radius: 20px;
   border: 1px solid var(--border);
   box-shadow: var(--shadow-soft);
 }
-.composer input:focus {
+.composer textarea:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
@@ -754,23 +783,40 @@ dialog::backdrop {
   margin-top: 4px;
 }
 .discovery-toolbar {
+  display: grid;
+  gap: 12px;
+}
+.discovery-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
+}
+.discovery-actions .button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding-inline: 9px;
+  border-radius: 10px;
 }
 .interface-picker {
   display: flex;
   align-items: center;
-  gap: 7px;
-  width: 100%;
-  color: var(--muted);
+  min-width: 0;
+  position: relative;
+}
+.interface-picker svg {
+  position: absolute;
+  left: 12px;
+  pointer-events: none;
+  color: var(--accent);
 }
 .interface-picker select {
   flex: 1;
-  width: 100%;
+  min-width: 0;
   background: var(--surface-soft);
-  border-radius: 16px;
-  padding: 8px 12px;
+  color: var(--text);
+  border-radius: 10px;
+  padding: 10px 12px 10px 38px;
+  font-size: 13px;
 }
 .search-progress {
   font-size: 12px;
@@ -1033,17 +1079,32 @@ dialog::backdrop {
     padding-left: 12px;
     padding-right: 12px;
   }
-  .address-port {
-    display: none;
-  }
 }
 @media (max-width: 759px) {
+  .app-shell {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .chat-open .home,
+  .home:has(.connection-list, .device-grid, .request-stack, [role="status"])
+    + .chat-placeholder {
+    display: none;
+  }
   .home {
-    padding: 0 10px 14px;
-    gap: 10px;
+    width: 100%;
+    height: auto;
+    min-height: auto;
+    overflow: visible;
+    border: 0;
+    padding: 0 20px 20px;
+    background: var(--bg);
   }
   .home-topbar {
-    height: 48px;
+    background: var(--bg);
+  }
+  .chat-placeholder {
+    padding-block: 48px 56px;
+    background-image: none;
   }
   .icon-button {
     width: 30px;
@@ -1176,8 +1237,8 @@ dialog::backdrop {
     padding: 7px 8px 3px;
     gap: 6px;
   }
-  .composer input {
-    height: 36px;
+  .composer textarea {
+    max-height: 116px;
     padding: 7px 11px;
     border-radius: 18px;
     font-size: 13px;

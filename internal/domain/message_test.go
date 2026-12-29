@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -14,9 +15,8 @@ func TestValidateMessage(t *testing.T) {
 	}{
 		{name: "empty", text: ""},
 		{name: "spaces and tabs", text: "   \t  "},
-		{name: "carriage return", text: "hello\rworld"},
-		{name: "newline", text: "hello\nworld"},
-		{name: "crlf", text: "hello\r\nworld"},
+		{name: "blank lines", text: "\r\n \n"},
+		{name: "too long", text: strings.Repeat("я", MaxMessageRunes+1)},
 	}
 
 	for _, tt := range invalid {
@@ -33,6 +33,8 @@ func TestValidateMessage(t *testing.T) {
 		text string
 	}{
 		{name: "plain text", text: "hello"},
+		{name: "multiline", text: "hello\r\n\n  world"},
+		{name: "limit", text: strings.Repeat("я", MaxMessageRunes)},
 		{name: "cyrillic", text: "привет, мир"},
 	}
 

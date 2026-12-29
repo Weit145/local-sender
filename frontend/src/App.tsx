@@ -11,7 +11,7 @@ import {
   CircleHelp,
   Loader2,
   Monitor,
-  Plus,
+  MessageCircle,
   Settings as SettingsIcon,
   X,
 } from "lucide-react";
@@ -275,7 +275,99 @@ export default function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${selected ? " chat-open" : ""}`}>
+      <main className="home">
+        <header className="home-topbar">
+          <h1>
+            <img src="/app-icon.svg" alt="" width="32" height="32" />
+            Local Sender
+          </h1>
+          <button
+            className="icon-button"
+            aria-label="Настройки"
+            title="Настройки"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <SettingsIcon size={21} />
+          </button>
+        </header>
+        {state.requests.length > 0 && (
+          <section className="request-stack" aria-label="Входящие подключения">
+            {state.requests.map((request) => (
+              <div className="request-banner" key={request.ID}>
+                <span className="request-icon">
+                  <ArrowDownLeft size={22} />
+                </span>
+                <div>
+                  <strong>Новое устройство хочет подключиться</strong>
+                  <p>{request.Address} · Разрешить обмен сообщениями?</p>
+                </div>
+                <div className="request-actions">
+                  <button
+                    className="button secondary compact"
+                    disabled={busy.has(`request:${request.ID}`)}
+                    onClick={() =>
+                      void run(`request:${request.ID}`, () =>
+                        api.reject(request.ID),
+                      )
+                    }
+                  >
+                    Отклонить
+                  </button>
+                  <button
+                    className="button primary compact"
+                    disabled={busy.has(`request:${request.ID}`)}
+                    onClick={() =>
+                      void run(
+                        `request:${request.ID}`,
+                        () => api.accept(request.ID),
+                        () => setSelectedID(request.ID),
+                      )
+                    }
+                  >
+                    <Check size={15} />
+                    Принять
+                  </button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+        {ready && !state.running && (
+          <div className="home-status">
+            <span className="status-dot offline" />
+            Сеть недоступна
+            <button
+              className="text-button"
+              onClick={() => setSettingsOpen(true)}
+            >
+              Настроить
+            </button>
+          </div>
+        )}
+        <DiscoveryPanel
+          state={state}
+          localIP={localIP}
+          setLocalIP={setLocalIP}
+          searched={searched}
+          canSearch={ready && state.running && !!localIP}
+          onSearch={state.searching ? cancelDiscover : discover}
+          onManual={() => setManual(true)}
+          deviceCard={deviceCard}
+        />
+        {state.connections.length > 0 && (
+          <>
+            <h2>Диалоги</h2>
+            <ConnectionList
+              connections={state.connections}
+              messages={state.messages}
+              selectedID={selectedID}
+              seen={chat.seen}
+              onSelect={setSelectedID}
+            />
+          </>
+        )}
+      </main>
       {selected ? (
         <ChatPanel
           key={`${state.generation}:${selected.ID}`}
@@ -302,108 +394,28 @@ export default function App() {
           onDisconnect={() => setDisconnectID(selected.ID)}
         />
       ) : (
-        <main className="home">
-          <header className="home-topbar">
-            <button
-              className="icon-button"
-              aria-label="Найти устройства"
-              disabled={!ready || !state.running || !localIP}
-              onClick={() => (state.searching ? cancelDiscover() : discover())}
-            >
-              {state.searching ? (
-                <Loader2 size={22} className="spin" />
-              ) : (
-                <Plus size={22} />
-              )}
-            </button>
-            <button
-              className="icon-button"
-              aria-label="Настройки"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <SettingsIcon size={21} />
-            </button>
-          </header>
-          {state.requests.length > 0 && (
-            <section
-              className="request-stack"
-              aria-label="Входящие подключения"
-            >
-              {state.requests.map((request) => (
-                <div className="request-banner" key={request.ID}>
-                  <span className="request-icon">
-                    <ArrowDownLeft size={22} />
-                  </span>
-                  <div>
-                    <strong>Новое устройство хочет подключиться</strong>
-                    <p>{request.Address} · Разрешить обмен сообщениями?</p>
-                  </div>
-                  <div className="request-actions">
-                    <button
-                      className="button secondary compact"
-                      disabled={busy.has(`request:${request.ID}`)}
-                      onClick={() =>
-                        void run(`request:${request.ID}`, () =>
-                          api.reject(request.ID),
-                        )
-                      }
-                    >
-                      Отклонить
-                    </button>
-                    <button
-                      className="button primary compact"
-                      disabled={busy.has(`request:${request.ID}`)}
-                      onClick={() =>
-                        void run(
-                          `request:${request.ID}`,
-                          () => api.accept(request.ID),
-                          () => setSelectedID(request.ID),
-                        )
-                      }
-                    >
-                      <Check size={15} />
-                      Принять
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </section>
+        <section className="chat-placeholder">
+          <div className="signal">
+            <MessageCircle size={38} aria-hidden="true" />
+          </div>
+          {state.connections.length ? (
+            <>
+              <h2>Выберите диалог</h2>
+              <p>
+                Откройте переписку из списка слева или подключите новое
+                устройство.
+              </p>
+            </>
+          ) : (
+            <>
+              <h2>Начните переписку</h2>
+              <p>
+                Откройте Local Sender на другом устройстве в той же сети.
+                Найдите его здесь или подключитесь по IP-адресу.
+              </p>
+            </>
           )}
-          {ready && !state.running && (
-            <div className="home-status">
-              <span className="status-dot offline" />
-              Сеть недоступна
-              <button
-                className="text-button"
-                onClick={() => setSettingsOpen(true)}
-              >
-                Настроить
-              </button>
-            </div>
-          )}
-          <ConnectionList
-            connections={state.connections}
-            messages={state.messages}
-            selectedID={selectedID}
-            seen={chat.seen}
-            onSelect={setSelectedID}
-          />
-          <DiscoveryPanel
-            state={state}
-            localIP={localIP}
-            setLocalIP={setLocalIP}
-            searched={searched}
-            busy={busy}
-            deviceCard={deviceCard}
-          />
-          <button
-            className="text-button home-manual"
-            aria-label="По IP-адресу"
-            onClick={() => setManual(true)}
-          >
-            По IP-адресу
-          </button>
-        </main>
+        </section>
       )}
       {settingsOpen && (
         <Dialog title="Настройки" onClose={() => setSettingsOpen(false)}>

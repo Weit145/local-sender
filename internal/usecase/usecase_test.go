@@ -71,10 +71,10 @@ func (m *fakeMessager) Connect(_ context.Context, device domain.Device) error {
 	return m.connectErr
 }
 
-func (m *fakeMessager) SendMessage(_ context.Context, device domain.Device, text string) error {
+func (m *fakeMessager) SendMessage(_ context.Context, device domain.Device, msg domain.Message) error {
 	m.sendCalls++
 	m.sendDevice = device
-	m.sendText = text
+	m.sendText = msg.Text()
 	return m.sendErr
 }
 
@@ -418,8 +418,7 @@ func TestSendMessage(t *testing.T) {
 	}{
 		{name: "empty", text: ""},
 		{name: "whitespace only", text: "   \t  "},
-		{name: "carriage return", text: "hello\rworld"},
-		{name: "newline", text: "hello\nworld"},
+		{name: "blank lines", text: "\r\n \n"},
 	}
 
 	for _, tt := range invalid {
@@ -936,7 +935,8 @@ func TestPumpEvents(t *testing.T) {
 		t.Parallel()
 		u, m, repo, _ := startPumpTest(t)
 
-		m.events <- domain.NewEventMessageReceived(device, "hello")
+		incoming := domain.NewMessage(device, "hello", false)
+		m.events <- domain.NewEventMessageReceived(incoming)
 
 		event := nextEvent(t, u, domain.EventMessageReceived)
 		if event.Text() != "hello" {
@@ -952,6 +952,9 @@ func TestPumpEvents(t *testing.T) {
 			t.Fatalf("repo.CreateMessage calls = %d, want 1", len(repo.messages))
 		}
 		msg := repo.messages[0]
+		if msg.Id() != incoming.Id() {
+			t.Fatal("incoming message ID changed")
+		}
 		if msg.Outgoing() {
 			t.Error("stored incoming message outgoing = true, want false")
 		}
@@ -968,8 +971,8 @@ func TestPumpEvents(t *testing.T) {
 		t.Parallel()
 		u, m, repo, _ := startPumpTest(t)
 
-		m.events <- domain.NewEventMessageReceived(device, "one")
-		m.events <- domain.NewEventMessageReceived(device, "two")
+		m.events <- domain.NewEventMessageReceived(domain.NewMessage(device, "one", false))
+		m.events <- domain.NewEventMessageReceived(domain.NewMessage(device, "two", false))
 
 		first := nextEvent(t, u, domain.EventMessageReceived)
 		second := nextEvent(t, u, domain.EventMessageReceived)
@@ -997,7 +1000,7 @@ func TestPumpEvents(t *testing.T) {
 		u, m, repo, _ := startPumpTest(t)
 		errDB := errors.New("db down")
 		repo.createMessageErr = errDB
-		m.events <- domain.NewEventMessageReceived(device, "x")
+		m.events <- domain.NewEventMessageReceived(domain.NewMessage(device, "x", false))
 
 		event := nextEvent(t, u, domain.EventMessageReceived)
 		if event.Text() != "x" {
@@ -1047,7 +1050,7 @@ func TestPumpEvents(t *testing.T) {
 		cancel()
 		// Даём pumpEvents увидеть отмену и выйти до отправки позднего события.
 		time.Sleep(20 * time.Millisecond)
-		m.events <- domain.NewEventMessageReceived(device, "late")
+		m.events <- domain.NewEventMessageReceived(domain.NewMessage(device, "late", false))
 
 		select {
 		case event := <-u.Events():

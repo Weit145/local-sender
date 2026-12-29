@@ -145,7 +145,7 @@ func (m *ConnectManager) watchConnect(
 				recv = nil
 				continue
 			}
-			event := domain.NewEventMessageReceived(conect.Device, string(msg))
+			event := domain.NewEventMessageReceived(conect.Device, string(msg.Text))
 			if err := m.publish(ctx, event); err != nil {
 				conect.Close()
 				return

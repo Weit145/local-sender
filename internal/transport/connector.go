@@ -3,12 +3,14 @@ package transport
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"sync"
 	"uuid"
+
+	"github.com/Weit145/local-sender/internal/messaging/dto"
 )
 
 type Connector struct {
@@ -105,15 +107,21 @@ func exchangeTCP(ctx context.Context, cancel context.CancelFunc, conn net.Conn, 
 	return err
 }
 
-func readTCP(ctx context.Context, conn net.Conn, reader *bufio.Reader, recv chan<- []byte) error {
+func readTCP(ctx context.Context, conn net.Conn, reader *bufio.Reader, recv chan<- dto.MessageDTO) error {
 	for {
 		text, err := reader.ReadBytes('\n')
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		var msg dto.MessageDTO
+
+		if err := json.Unmarshal(text, &msg); err != nil {
+			return err
+		}
+
 		if len(text) > 0 {
 			select {
-			case recv <- text:
+			case recv <- msg:
 			case <-ctx.Done():
 				return ctx.Err()
 			}
@@ -124,16 +132,17 @@ func readTCP(ctx context.Context, conn net.Conn, reader *bufio.Reader, recv chan
 	}
 }
 
-func writeTCP(ctx context.Context, conn net.Conn, send <-chan []byte) error {
+func writeTCP(ctx context.Context, conn net.Conn, send <-chan dto.MessageDTO) error {
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case text, ok := <-send:
+		case msg, ok := <-send:
 			if !ok {
 				return nil
 			}
-			if _, err := fmt.Fprintln(conn, string(text)); err != nil {
+			encoder := json.NewEncoder(conn)
+			if err := encoder.Encode(msg); err != nil {
 				return err
 			}
 		}

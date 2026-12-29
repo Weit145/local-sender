@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Weit145/local-sender/internal/domain"
+	"github.com/Weit145/local-sender/internal/messaging/dto"
 	"github.com/Weit145/local-sender/internal/transport"
 )
 
@@ -63,7 +64,7 @@ func (m *ConnectManager) StartServer(ctx context.Context) error {
 	return nil
 }
 
-func (m *ConnectManager) SendMessage(ctx context.Context, device domain.Device, text string) error {
+func (m *ConnectManager) SendMessage(ctx context.Context, device domain.Device, msg domain.Message) error {
 	conect := m.getConnect(device.Id())
 	if conect == nil {
 		return domain.ErrNotFound
@@ -73,13 +74,15 @@ func (m *ConnectManager) SendMessage(ctx context.Context, device domain.Device, 
 	default:
 		return domain.ErrNotReady
 	}
-	data := []byte(text)
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-conect.Lifecycle.Done:
 		return errors.Join(domain.ErrConnectDone, conect.Err)
-	case conect.Transport.Send <- data:
+	case conect.Transport.Send <- dto.MessageDTO{
+		ID:   msg.Id(),
+		Text: msg.Text(),
+	}:
 		return nil
 	}
 }

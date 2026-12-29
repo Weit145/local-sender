@@ -36,10 +36,11 @@ func (u *Usecase) SendMessage(ctx context.Context, device domain.Device, text st
 	if err := domain.ValidateMessage(text); err != nil {
 		return err
 	}
-	if err := u.con.SendMessage(ctx, device, text); err != nil {
+	msg := domain.NewMessage(device, text, true)
+	if err := u.con.SendMessage(ctx, device, msg); err != nil {
 		return err
 	}
-	return u.repo.CreateMessage(ctx, domain.NewMessage(device, text, true))
+	return u.repo.CreateMessage(ctx, msg)
 }
 
 func (u *Usecase) ensureDevice(ctx context.Context, device domain.Device) error {

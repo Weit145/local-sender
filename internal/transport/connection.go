@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/Weit145/local-sender/internal/domain"
+	"github.com/Weit145/local-sender/internal/messaging/dto"
 )
 
 type Approval struct {
@@ -36,8 +37,8 @@ func (l *Lifecycle) Stop() {
 }
 
 type Transport struct {
-	Send chan []byte
-	Recv chan []byte
+	Send chan dto.MessageDTO
+	Recv chan dto.MessageDTO
 }
 
 type Connection struct {
@@ -57,8 +58,8 @@ func NewConnection(device domain.Device) *Connection {
 			Done:  make(chan struct{}),
 		},
 		Transport: Transport{
-			Send: make(chan []byte),
-			Recv: make(chan []byte)},
+			Send: make(chan dto.MessageDTO),
+			Recv: make(chan dto.MessageDTO)},
 		approval: Approval{
 			decision: make(chan bool, 1),
 			decided:  false,
